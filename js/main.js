@@ -132,7 +132,7 @@ function endCheck(A) {
 /* ===================== a run ===================== */
 function start(level) {
   const L = level ? LEVELS[level - 1] : null;
-  G = { level, L, p: rider(), hearts: 3, score: 0, coins: 0, coinsAll: 0, gates: 0, gatesAll: 0, combo: 0, crashes: 0, jumps: 0, stage: 0, gap: 110, course: new Course(L, L ? level * 31 : (Math.random() * 1e6) | 0), trick: 0, ramp: null, pump: false };
+  G = { level, L, p: rider(), hearts: 3, score: 0, coins: 0, coinsAll: 0, gates: 0, gatesAll: 0, combo: 0, crashes: 0, jumps: 0, stage: 0, clean: true, gap: 110, course: new Course(L, L ? level * 31 : (Math.random() * 1e6) | 0), trick: 0, ramp: null, pump: false };
   world.load(G.course); show(null); $('hud').hidden = $('bPause').hidden = false; $('cam').hidden = !useCam(); $('cam').className = ''; $('hBar').hidden = false; $('hAv').hidden = true; hud(true);
   countdown(L ? L.tip : 'How far can you go?');
 }
@@ -147,8 +147,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 
 const mult = () => Math.min(5, 1 + Math.floor(G.combo / 6));
 function crash(why) {
-  const p = G.p; if (p.safe > 0) return; G.hearts--; G.crashes++; G.combo = 0; p.fall = 1.3; p.safe = 3.2; p.v *= .3; p.h = 0; p.vh = 0; p.shake = 1; G.ramp = null; snd.fx('crash');
-  world.puff(p.x, G.course.y(p.x, p.s) + .5, -p.s, 0, 3, -3, 40, 2.4); pop(why); if (G.hearts <= 0) G.dead = 1.3;
+  const p = G.p; if (p.safe > 0 || G.dead) return; G.hearts--; G.crashes++; G.combo = 0; p.fall = 1.3; p.safe = 2.2; G.clean = false; p.v *= .3; p.h = 0; p.vh = 0; p.shake = 1; G.ramp = null; snd.fx('crash');
+  world.puff(p.x, G.course.y(p.x, p.s) + .5, -p.s, 0, 3, -3, 40, 2.4); if (G.hearts <= 0) { G.hearts = 0; G.dead = 1.3; big('Out of hearts', why, 0); } else { pop(why); if (G.hearts === 1) big('Last heart!', '', 1600); }
 }
 function step(dt) {
   const p = G.p, c = G.course, down = p.fall > 0, i = down ? { steer: 0, tuck: 0, brake: 0, up: false, arms: null } : inp;
@@ -197,14 +197,18 @@ function step(dt) {
   G.score += (p.s - s0);
 
   if (!G.L) {
-    const st = c.stage(p.s); if (st !== G.stage) { G.stage = st; if (G.hearts < 3) G.hearts++; big('Stage ' + (st + 1), STAGES[st % 5] + (st === 2 ? '. Stay ahead of the avalanche!' : ''), 2400); snd.fx('stage'); }
+    const st = c.stage(p.s); if (st !== G.stage && !G.dead) {
+      /* a heart comes back only for a whole stage without a crash */
+      const heart = G.clean && G.hearts < 3; if (heart) G.hearts++; G.stage = st; G.clean = true;
+      big('Stage ' + (st + 1), st === 2 ? 'Stay ahead of the avalanche!' : heart ? 'No crashes: one heart back!' : STAGES[st % 5], 2400); snd.fx('stage');
+    }
     if (p.s > 1000 && !G.dead) { G.gap = Math.min(130, G.gap + (p.v - c.cruise(p.s) * (.88 + .08 * d)) * dt); if (G.gap <= 0) { G.gap = 75; p.safe = 0; crash('The avalanche got you!'); } }
   } else if (p.s >= G.L.len) return finish();
   if (G.dead) { G.dead -= dt; if (G.dead <= 0) finish(); }
   snd.ride(p.v, p.lean, p.h > .05);
 }
 function finish() {
-  const p = G.p, won = G.L && p.s >= G.L.len; state = 'over'; snd.ride(0, 0, true); snd.fx(won ? 'stage' : 'over'); $('bPause').hidden = true; $('white').style.opacity = 0;
+  const p = G.p, won = G.L && p.s >= G.L.len; state = 'over'; $('big').classList.remove('on'); snd.ride(0, 0, true); snd.fx(won ? 'stage' : 'over'); $('bPause').hidden = true; $('white').style.opacity = 0;
   const all = G.gatesAll * 5 + G.coinsAll, got = all ? (G.gates * 5 + G.coins) / all : 1, st = won ? 1 + (got >= .45) + (got >= .7 && G.crashes < 2) : 0;
   const best = logRun({ d: Math.floor(p.s), score: Math.round(G.score), jumps: G.jumps, gates: G.gates, level: won ? G.level : 0, stars: st, ...(G.L && !won ? { level: G.level, stars: 0 } : {}) }), hint = useCam() ? HANDS : '';
   if (won) card(['', 'Made it!', 'Nice run!', 'Perfect line!'][st], `${stars(st)}<p>You got ${Math.round(got * 100)}% of the gates and gold${G.crashes ? `, with ${G.crashes} ${G.crashes === 1 ? 'crash' : 'crashes'}` : ' without a crash'}. ${st < 3 ? (got < .45 ? 'Get 45% for two stars.' : 'For three stars: 70% and at most one crash.') : ''}</p>`,

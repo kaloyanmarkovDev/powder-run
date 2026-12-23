@@ -14,7 +14,7 @@ A 3D ski game you play with your body. The webcam follows you, and the skier cop
 Keyboard: arrow keys or WASD, Space to jump, E for a trick, Esc to pause.
 
 ## Modes
-- **Endless mountain:** faster, narrower and busier the further you get. A new stage every 500 m gives back a heart. From 1,000 m an avalanche follows you.
+- **Endless mountain:** faster, narrower and busier the further you get. Three hearts, and the run ends when they are gone. A whole 500 m stage without a crash gives one back. From 1,000 m an avalanche follows you.
 - **Levels:** 12 courses with up to three stars. Finish one to open the next.
 - **Your progress:** longest run, best score, kilometres, and a chart of your last runs. Saved in this browser only.
 - **Steering:** soft, normal or sharp, on the start screen.
