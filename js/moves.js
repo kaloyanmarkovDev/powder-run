@@ -16,14 +16,14 @@ class Euro {
   }
 }
 
-export const DEFAULT_TUNE = { steer: 1.5, tuck: .55, jump: .17 };
+export const DEFAULT_TUNE = { v: 2, steer: 1.2, tuck: .55, jump: .17 };
 const REST = { steer: 0, tuck: 0, brake: 0, up: false, jump: false, arms: null };
 
 export class Moves {
-  constructor(tune) { this.tune = { ...DEFAULT_TUNE, ...tune }; this.reset(); }
+  constructor(tune) { this.tune = { ...DEFAULT_TUNE, ...tune }; this.sense = 1; this.reset(); }
 
   reset() {
-    this.base = null; this.hold = []; this.f = {}; this.t = 0; this.prev = null; this.past = [];
+    this.base = null; this.hold = []; this.f = {}; this.t = 0; this.prev = null; this.past = []; this.quick = [];
     this.armed = true; this.jumpAt = -1e9; this.seenAt = -1e9; this.raw = null; this.out = { ...REST };
   }
 
@@ -76,9 +76,10 @@ export class Moves {
     const hips = b.hips && B.hips;
 
     /* steer: leaning counts most, stepping sideways also works */
-    const s = hips ? .45 * shift + ((b.x - b.hx) - B.lean) / w : 1.05 * shift + .4 * (b.tilt - B.tilt) / w;
+    const s = hips ? .45 * shift + ((b.x - b.hx) - B.lean) / w : 1.35 * shift + .4 * (b.tilt - B.tilt) / w;
     const dead = .05, eff = Math.sign(s) * Math.max(0, Math.abs(s) - dead);
-    const steer = clamp(eff * this.tune.steer, -1, 1);
+    /* a curve: small leans steer gently, only a big lean turns hard */
+    const x = clamp(eff * this.tune.steer * this.sense, -1, 1), steer = Math.sign(x) * Math.pow(Math.abs(x), 1.5);
 
     /* arms, seen as in a mirror: the player's right is on the right */
     const ok = b.L.w.v > .4 && b.R.w.v > .4;
@@ -100,6 +101,12 @@ export class Moves {
     if (this.armed && rise > this.tune.jump && other > this.tune.jump * .65 && this.vel > .6 && t - this.jumpAt > 450) {
       jump = true; this.armed = false; this.jumpAt = t;
     }
+    /* faster check on the unsmoothed points: just off the normal height, but head and shoulders both shooting up */
+    const y = lm[LM.nose][1], sy = (lm[LM.shL][1] + lm[LM.shR][1]) / 2, q = this.quick; q.push([t, y, sy]); while (q.length > 3) q.shift();
+    if (!jump && this.armed && q.length > 2 && t - this.jumpAt > 450) {
+      const s = (t - q[0][0]) / 1000, vn = (q[0][1] - y) / w / s, vs = (q[0][2] - sy) / w / s, low = (Math.max(...past.map(p => p[1])) - sy) / w;
+      if ((B.ny - y) / w > this.tune.jump * .4 && vn > 1.7 && vs > 1.5 && vn < 14 && low > this.tune.jump * .4) { jump = true; this.armed = false; this.jumpAt = t; }
+    }
     this.prev = { rise };
 
     /* follow slow drifting (shuffling a little on the spot) without eating real moves */
@@ -119,7 +126,7 @@ export class Moves {
 export function fitTune(pk) {
   const t = { ...DEFAULT_TUNE };
   const s = Math.min(pk.left || 0, pk.right || 0);
-  if (s > .15) t.steer = clamp(1 / (.85 * s), .9, 3.2);
+  if (s > .15) t.steer = clamp(1 / (1.05 * s), .7, 2);
   if (pk.tuck > .25) t.tuck = clamp(pk.tuck * .8, .32, 1.1);
   if (pk.jump > .12) t.jump = clamp(pk.jump * .5, .1, .26);
   return t;

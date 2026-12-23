@@ -53,6 +53,13 @@ test('shoulders that wander while the head is still do not crouch the skier, and
   assert.ok(o.every(q => q.tuck < .15)); 
   assert.equal(jumps(p.run(k => ({ shrug: -.09, headFix: true, up: Math.max(0, .14 * Math.sin(Math.PI * (k * 3 - 1))) * (k > .33 && k < .67) }), 1200)), 1);
 });
+test('a small lean turns gently', () => {
+  const o = last(player().run(k => ({ lean: ease(k, .12) }), 900)).steer; assert.ok(o > .02 && o < .25, String(o));
+});
+test('a hop is seen within 100 ms', () => {
+  const p = player(), v = 1.66; const o = p.run(q => { const u = q * 1.0 - .3; return { up: u > 0 && u < .34 ? v * u - 4.9 * u * u : 0 }; }, 1000);
+  const i = o.findIndex(q => q.jump); assert.ok(i * 33 - 300 < 100, `${i * 33 - 300} ms`); assert.equal(jumps(o), 1);
+});
 test('looking up is not a jump', () => { assert.equal(jumps(player().run(k => ({ nod: ease(k, .08) }), 800)), 0); });
 test('lost player is reported', () => {
   const p = player(); p.run(() => ({}), 100); const t = p.m.t;
@@ -60,6 +67,6 @@ test('lost player is reported', () => {
 });
 test('fitTune stays in safe limits', () => {
   for (const pk of [{}, { left: .9, right: .2, tuck: 3, jump: 2 }]) {
-    const t = fitTune(pk); assert.ok(t.steer >= .9 && t.steer <= 3.2 && t.jump <= .26 && t.tuck <= 1.1);
+    const t = fitTune(pk); assert.ok(t.steer >= .7 && t.steer <= 2 && t.jump <= .26 && t.tuck <= 1.1);
   }
 });

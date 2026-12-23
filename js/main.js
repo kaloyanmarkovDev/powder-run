@@ -12,6 +12,9 @@ const HEART = '<svg viewBox="0 0 24 24" class="$"><path d="M12 21S2.5 14.6 2.5 8
 const stars = n => `<div class="st" role="img" aria-label="${n} of 3 stars">${[0, 1, 2].map(i => STAR.replace('$', i < n ? 'y' : '')).join('')}</div>`;
 
 const world = new World($('gl')), cam = new Tracker(), moves = new Moves(store.tune);
+/* a check made with the older, sharper steering still counts, but softer */
+if (store.tune && !store.tune.v) { store.tune.steer = clamp(store.tune.steer * .8, .7, 2); store.tune.v = 2; moves.tune = store.tune; save(); }
+const SENSE = [['Soft', .75], ['Normal', 1], ['Sharp', 1.35]]; moves.sense = SENSE[store.set.steer]?.[1] ?? 1;
 let state = 'menu', G = null, inp = { steer: 0, tuck: 0, brake: 0, up: false, arms: null, lost: 0 }, jumpQ = -9, time = 0, upFor = 0;
 if (store.set.gfx) { world.ratio = Math.min(world.ratio, store.set.gfx[0]); world.sun.castShadow = store.set.gfx[1]; world.size(); }
 const useCam = () => store.set.input === 'camera';
@@ -43,7 +46,7 @@ function home() {
   state = 'menu'; show('menu'); $('hud').hidden = $('bPause').hidden = $('cam').hidden = true; $('white').style.opacity = 0; cam.stop(); chk = null;
   const st = Object.values(store.stars).reduce((a, b) => a + b, 0);
   $('mBest').textContent = store.best ? `Best ${num(store.best)} m` : ''; $('mStars').textContent = `${st} of ${LEVELS.length * 3} stars`; $('mKm').textContent = store.metres ? `${(store.metres / 1000).toFixed(1)} km` : '';
-  $('iCam').setAttribute('aria-pressed', useCam()); $('iKey').setAttribute('aria-pressed', !useCam()); $('bSound').textContent = store.set.sound ? 'Sound on' : 'Sound off'; $('bCheck').hidden = !useCam();
+  $('iCam').setAttribute('aria-pressed', useCam()); $('iKey').setAttribute('aria-pressed', !useCam()); $('bSound').textContent = store.set.sound ? 'Sound on' : 'Sound off'; $('bCheck').hidden = !useCam(); steerLabel();
   $('moves').innerHTML = (useCam() ? [['Lean', 'turn'], ['Crouch', 'go faster'], ['Arms wide', 'slow down'], ['Jump', 'clear logs'], ['Arms up in the air', 'trick points']] : [['← →', 'turn'], ['↑', 'go faster'], ['↓', 'slow down'], ['Space', 'jump'], ['E in the air', 'trick points']]).map(([a, b]) => `<li><b>${a}</b> ${b}</li>`).join('');
   G = null; demo = rider({ v: 9, view: 'menu' }); demoC = new Course(LEVELS[0], 4); demoC.level = { ...LEVELS[0], len: 1e9, mix: 'coin' }; demoC.next = 1e9; world.load(demoC);
 }
@@ -68,6 +71,7 @@ $('bClear').onclick = () => $('bClearYes').hidden = !$('bClearYes').hidden; $('b
 $('bEndless').onclick = () => begin(0); $('bLevels').onclick = levels; $('bProg').onclick = progress; for (const b of document.querySelectorAll('[data-home]')) b.onclick = home;
 $('iCam').onclick = () => { store.set.input = 'camera'; save(); home(); }; $('iKey').onclick = () => { store.set.input = 'keys'; save(); home(); };
 $('bSound').onclick = () => { store.set.sound = !store.set.sound; snd.mute(!store.set.sound); save(); $('bSound').textContent = store.set.sound ? 'Sound on' : 'Sound off'; }; snd.mute(!store.set.sound);
+$('bSteer').onclick = () => { store.set.steer = (store.set.steer + 1) % 3; moves.sense = SENSE[store.set.steer][1]; save(); steerLabel(); }; function steerLabel() { $('bSteer').textContent = 'Steering: ' + SENSE[store.set.steer][0].toLowerCase(); $('bSteer').hidden = !useCam(); }
 $('bPause').onclick = () => pause(); $('bCheck').onclick = () => begin(-1);
 
 function card(title, body, go, onGo, alt, onAlt, hint = '') {
@@ -154,15 +158,15 @@ function step(dt) {
   const goal = c.cruise(p.s) * (1 + .5 * p.tuck) * (1 - .62 * p.brake) * (p.off ? .6 : 1) * (down ? .25 : 1);
   p.v += (goal - p.v) * (1 - Math.exp(-dt * (p.brake > .3 || p.off ? 2 : .75)));
   /* standing straight follows the piste, a little less so as it gets harder */
-  const dir = Math.atan((c.cx(p.s + 6) - c.cx(p.s - 2)) / 8) * (.9 - .35 * d); let aim = dir + i.steer * .62;
+  const dir = Math.atan((c.cx(p.s + 6) - c.cx(p.s - 2)) / 8) * (.9 - .35 * d); let aim = dir + i.steer * .5;
   if (Math.abs(rel) > hw + 7) aim = dir - Math.sign(rel) * .5;
-  p.head += (aim - p.head) * (1 - Math.exp(-dt * (air ? 1.5 : 6.5)));
+  p.head += (aim - p.head) * (1 - Math.exp(-dt * (air ? 1.5 : 4.8)));
   const s0 = p.s; p.x += Math.sin(p.head) * p.v * dt; p.s += Math.cos(p.head) * p.v * dt;
 
   world.stream(p.s);
 
   /* jumping */
-  const asked = time - jumpQ < .2 && !down;
+  const asked = time - jumpQ < .35 && !down;
   if (G.ramp) {
     const o = G.ramp, u = (p.s - o.s + 2.2) / 4.4; if (asked) { G.pump = true; jumpQ = -9; }
     if (u >= 1 || Math.abs(p.x - o.x) > 2.2) { p.vh = u >= 1 ? 4.6 + p.v * .1 + (G.pump ? 2.6 : 0) : 0; G.ramp = null; if (u >= 1) { G.jumps++; snd.fx('jump'); if (G.pump) { pop('Big air!', '#ffb800'); G.score += 50 * mult(); } } } else p.h = Math.max(0, u * 1.13);
@@ -176,16 +180,20 @@ function step(dt) {
   }
   /* what did we pass? */
   for (const o of world.items) {
+    /* call the jump early enough to react */
+    if (o.t === 'log' && !o.told && o.s - p.s < p.v * 1.05 && o.s > p.s) { o.told = 1; pop('Jump!', '#ffb800'); snd.fx('tick'); }
     if (o.s > p.s + 3) { if (o.s > p.s + 45) break; continue; } if (o.done) continue;
     const dx = Math.abs(p.x - o.x), hit = o.s <= p.s + .4;
     if (o.t === 'ramp') { if (!G.ramp && p.s > o.s - 2.2 && p.s < o.s && dx < 2 && p.h < .5) { G.ramp = o; G.pump = false; o.done = 1; } else if (p.s > o.s) o.done = 1; continue; }
     if (!hit) continue; o.done = 1;
     if (o.t === 'coin') { G.coinsAll++; if (dx < 1.35 && Math.abs(p.h - (o.h || 0)) < 1.5) { G.coins++; G.combo++; G.score += 10 * mult(); snd.fx('coin', G.combo % 13); world.hide(o); } }
     else if (o.t === 'gate') { G.gatesAll++; if (dx < o.w + .3) { G.gates++; G.combo += 2; G.score += 50 * mult(); pop('+' + 50 * mult(), '#fff6e6'); snd.fx('gate'); } else { G.combo = 0; pop('Missed gate'); } }
-    else if (o.t === 'log') { if (p.h < .45 && dx < o.w) crash('Jump over logs!'); else if (p.h >= .45) { G.score += 30 * mult(); G.combo++; } }
+    else if (o.t === 'log') { if (p.h < .3 && dx < o.w && !(p.vh > 0)) G.late = .3; else { G.score += 30 * mult(); G.combo++; } }
     else if (dx < (o.t === 'rock' ? 1.05 : .8) * (o.z || 1) + .25 && p.h < (o.t === 'rock' ? .9 : 2)) crash(o.t === 'snowman' ? 'Sorry, snowman!' : 'Ouch!');
   }
   for (const o of world.scen) if (!o.done && o.s <= p.s + .4) { o.done = 1; if (o.s > s0 - 1 && Math.abs(p.x - o.x) < .75 * o.z) crash('Stay on the piste!'); }
+  /* the camera needs a moment to see a jump, so one that comes just too late still clears the log */
+  if (G.late > 0) { if (p.h > 0 || p.vh > 0 || p.safe > 0) { G.late = 0; if (!p.safe) { p.shake = .4; pop('Just made it!', '#ffb800'); G.score += 30 * mult(); G.combo++; } } else if ((G.late -= dt) <= 0) crash('Jump over logs!'); }
   G.score += (p.s - s0);
 
   if (!G.L) {
@@ -247,7 +255,7 @@ function draw(dt) {
 function loop(now) {
   requestAnimationFrame(loop); const raw = (now - then) / 1000, dt = clamp(raw, 0, .06); then = now; tick(dt); draw(dt);
   /* keep it smooth on weaker computers: first fewer pixels, then no shadows */
-  if (state === 'play' && raw < .5) { slow += raw; if (++frames === 60) { if (slow / 60 > .024) { if (world.ratio > .8) { world.ratio = Math.max(.75, world.ratio * .75); world.size(); } else if (world.sun.castShadow) world.sun.castShadow = false; store.set.gfx = [world.ratio, world.sun.castShadow]; save(); } slow = frames = 0; } }
+  if (state === 'play' && raw < .5) { slow += raw; if (++frames === 60) { if (slow / 60 > .024 || (useCam() && cam.fps && cam.fps < 17)) { if (world.ratio > .8) { world.ratio = Math.max(.75, world.ratio * .75); world.size(); } else if (world.sun.castShadow) world.sun.castShadow = false; store.set.gfx = [world.ratio, world.sun.castShadow]; save(); } slow = frames = 0; } }
 }
 addEventListener('resize', () => world.size());
 home(); if (!window.__skiManual) requestAnimationFrame(t => { then = t; loop(t); });

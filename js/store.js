@@ -1,6 +1,6 @@
 /* Progress, kept in this browser only */
 const KEY = 'powder-run-v1';
-const fresh = () => ({ best: 0, bestScore: 0, metres: 0, jumps: 0, gates: 0, runs: [], stars: {}, tune: null, set: { input: 'camera', sound: true, assist: true } });
+const fresh = () => ({ best: 0, bestScore: 0, metres: 0, jumps: 0, gates: 0, runs: [], stars: {}, tune: null, set: { input: 'camera', sound: true, assist: true, steer: 1 } });
 export const store = fresh();
 try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); Object.assign(store, s, { set: { ...store.set, ...s.set } }); } catch { }
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { } };

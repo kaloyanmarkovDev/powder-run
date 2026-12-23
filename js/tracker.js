@@ -22,7 +22,7 @@ export class Tracker {
     this.err = ''; if (this.stream) return true; if (this.starting) return false; this.starting = true;
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw { name: 'NoCamera' };
-      const v = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: 'user' };
+      const v = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 }, facingMode: 'user' };
       if (deviceId) v.deviceId = { ideal: deviceId };
       const st = await navigator.mediaDevices.getUserMedia({ video: v, audio: false });
       this.stream = st;
@@ -35,7 +35,7 @@ export class Tracker {
         this.worker.onerror = e => { this.err = 'Body tracking stopped working: ' + e.message; this.busy = false; };
         this.worker.postMessage({ init: 1, lib: SRC.lib, bundle: SRC.bundle, model: SRC.model, delegates: SRC.delegates || ['GPU', 'CPU'] });
       }
-      clearInterval(this.timer); this.timer = setInterval(() => this.grab(), 16);
+      clearInterval(this.timer); this.timer = setInterval(() => this.grab(), 8);
       return true;
     } catch (e) {
       this.stop();
@@ -60,7 +60,7 @@ export class Tracker {
   msg(m) {
     if (m.ready) { this.ready = true; return; }
     if (m.fail) { this.err = 'Body tracking could not load (' + m.fail.split(/[\n;]/)[0].slice(0, 90) + '). Check the internet connection and try again.'; this.worker.terminate(); this.worker = null; return; }
-    this.busy = false; if (!this.stream) return;
+    this.busy = false; if (!this.stream) return; this.grab();
     if (this.t) this.fps += .1 * (1000 / Math.max(1, m.t - this.t) - this.fps);
     this.t = m.t; this.lm = m.l; this.onpose?.(m.l, m.t, this.aspect);
   }

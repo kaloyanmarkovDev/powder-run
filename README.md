@@ -4,7 +4,7 @@ A 3D ski game you play with your body. The webcam follows you, and the skier cop
 
 | You do | The skier does |
 |---|---|
-| Lean left or right (a side step works too) | Turns |
+| Lean left or right (a side step works too) | Turns: a small lean is gentle, a big lean is sharp |
 | Crouch | Goes faster |
 | Arms out wide | Slows down |
 | Jump | Jumps over logs, gets big air on ramps |
@@ -17,6 +17,7 @@ Keyboard: arrow keys or WASD, Space to jump, E for a trick, Esc to pause.
 - **Endless mountain:** faster, narrower and busier the further you get. A new stage every 500 m gives back a heart. From 1,000 m an avalanche follows you.
 - **Levels:** 12 courses with up to three stars. Finish one to open the next.
 - **Your progress:** longest run, best score, kilometres, and a chart of your last runs. Saved in this browser only.
+- **Steering:** soft, normal or sharp, on the start screen.
 - **Check my moves:** a 30-second guided check that fits the game to how far *you* lean, crouch and jump. It can save the body points as `my-moves.json` (numbers only, no video).
 
 ## Set-up
