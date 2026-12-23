@@ -56,7 +56,7 @@ export class Moves {
     const avg = k => h.reduce((s, q) => s + q[k], 0) / h.length;
     const mx = avg('x'), my = avg('y'), w = avg('w');
     if (h.some(q => Math.abs(q.x - mx) > .12 * w || Math.abs(q.y - my) > .12 * w)) h.splice(0, Math.ceil(h.length / 2));
-    const p = h.length > 4 ? clamp((t - h[0].t) / 1100, 0, 1) : 0;
+    const p = h.length > 2 ? clamp((t - h[0].t) / 1100, 0, 1) : 0;
     if (p >= 1) {
       const hp = h.filter(q => q.hips), hips = hp.length > h.length * .7, ha = k => hp.reduce((s, q) => s + q[k], 0) / hp.length;
       this.base = { x: mx, y: my, w, ny: avg('ny'), tilt: avg('tilt'), hips, lean: hips ? mx - ha('hx') : 0, hy: hips ? ha('hy') : 0 };
