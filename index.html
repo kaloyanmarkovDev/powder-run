@@ -104,7 +104,17 @@ p{margin:0}[hidden]{display:none!important}#gl{position:fixed;inset:0;width:100%
 <section id="setup" hidden><h2 id="suT"></h2><p id="suS" role="status"></p><div id="suP"><i></i></div><div class="row" id="suB"></div></section>
 <section id="card" class="scr" hidden><div role="dialog" aria-labelledby="cT"><h2 id="cT"></h2><div id="cBody"></div><div class="row"><button class="go" id="cGo"></button><button id="cAlt"></button></div><p id="cHint"></p></div></section>
 
-<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
-<script type="module" src="js/main.js"></script>
+<!-- Raise v= everywhere here on each release, so browsers never mix old and new files -->
+<script type="importmap">{"imports":{
+  "./js/course.js": "./js/course.js?v=5",
+  "./js/moves.js": "./js/moves.js?v=5",
+  "./js/shapes.js": "./js/shapes.js?v=5",
+  "./js/sound.js": "./js/sound.js?v=5",
+  "./js/store.js": "./js/store.js?v=5",
+  "./js/tracker.js": "./js/tracker.js?v=5",
+  "./js/world.js": "./js/world.js?v=5"
+}}</script>
+<script>addEventListener("error",e=>{if(/webgl/i.test(e.message||""))document.querySelector("#menu p").textContent="This browser has 3D graphics switched off. Turn on hardware acceleration in its settings, or try Chrome or Edge on another computer."})</script>
+<script type="module" src="js/main.js?v=5"></script>
 </body>
 </html>
