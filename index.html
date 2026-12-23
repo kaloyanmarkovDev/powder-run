@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Powder Run</title>
+<meta name="claude:search" content="Powder Run is a 3D ski game you play with your body. A webcam follows you: lean to steer, crouch to speed up, spread your arms to slow down and jump to clear logs. It has an endless mountain that gets harder, 12 levels with stars and a progress page, drawn like a vintage alpine travel poster. It can also be played with the keyboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* a 1950s ski poster: flat sky, cream paper, one red. Read from 2-3 metres away, so words in play are huge */
+:root{color-scheme:light;--navy:#16244f;--cream:#fff6e6;--red:#d8262c;--gold:#ffb800;--sky:#1f6fc4}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:var(--sky);color:var(--navy);font:500 17px/1.5 Barlow,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,.n,button{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1;margin:0}
+button{cursor:pointer;border:0;font-size:22px;min-height:48px;padding:10px 20px;border-radius:6px;background:var(--cream);color:var(--navy)}
+button.go{background:var(--red);color:#fff}button.line{background:none;color:inherit;box-shadow:inset 0 0 0 2px currentColor}
+button:hover{filter:brightness(1.07)}button:active{transform:translateY(2px)}:focus-visible{outline:4px solid var(--gold);outline-offset:3px}
+p{margin:0}[hidden]{display:none!important}#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="Ski slope"></canvas>
+
+<style>
+.scr{position:fixed;inset:0;overflow:auto;z-index:3}
+#menu{display:flex;align-items:center;padding:24px max(24px,6vw);background:linear-gradient(90deg,#16244fcc,#16244f55 42%,#16244f00 62%)}
+#menu>div{width:min(430px,100%);margin:auto 0;color:var(--cream)}
+#menu h1{font-size:clamp(60px,min(11vw,17vh),128px);line-height:.82;color:var(--cream)}
+#menu p{font-size:19px;margin:12px 0 16px;max-width:34ch}
+.stack{display:grid;gap:10px}.stack button{font-size:26px;min-height:54px;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.stack small{font:500 16px Barlow,sans-serif}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.seg{display:flex;border-radius:6px;box-shadow:inset 0 0 0 2px var(--cream);overflow:hidden}.seg button{background:none;color:inherit;border-radius:0}.seg button[aria-pressed=true]{background:var(--cream);color:var(--navy)}
+#moves{list-style:none;padding:0;margin:14px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 18px;font-size:16px}#moves b{font-family:"Barlow Condensed",sans-serif;font-size:19px}
+</style>
+<main id="menu" class="scr"><div>
+  <h1>Powder Run</h1>
+  <p>Stand in front of your camera and ski with your whole body.</p>
+  <div class="stack">
+    <button class="go" id="bEndless">Endless mountain <small id="mBest"></small></button>
+    <button id="bLevels">Levels <small id="mStars"></small></button>
+    <button id="bProg">Your progress <small id="mKm"></small></button>
+  </div>
+  <div class="row">
+    <div class="seg" role="group" aria-label="Play with"><button id="iCam">Camera</button><button id="iKey">Keyboard</button></div>
+    <button class="line" id="bCheck">Check my moves</button>
+    <button class="line" id="bSound">Sound on</button>
+  </div>
+  <ul id="moves"></ul>
+</div></main>
+
+<style>
+.sheet{background:var(--cream);padding:28px max(20px,6vw) 60px}
+.sheet>header{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1100px;margin:0 auto 22px}.sheet h2{font-size:clamp(40px,7vw,64px)}.sheet button{background:var(--navy);color:var(--cream)}
+.sheet .in{max-width:1100px;margin:0 auto}
+#lvGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+#lvGrid button{display:grid;gap:6px;text-align:left;padding:16px;min-height:138px;align-content:space-between;font-size:28px;background:var(--c);color:#fff}
+#lvGrid button:disabled{background:#e4dccb;color:#6d6a68;cursor:default;filter:none}#lvGrid span{font:500 16px/1.3 Barlow,sans-serif}
+.st{display:flex;gap:4px}.st svg{width:24px;height:24px;fill:#0003}.st .y{fill:var(--gold)}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:18px;margin-bottom:34px}.nums .n{font-size:44px;display:block;white-space:nowrap}
+#chart{display:flex;align-items:flex-end;gap:6px;height:230px;border-bottom:3px solid var(--navy);margin-top:44px}#chart div{flex:1;max-width:70px;background:var(--sky);position:relative}#chart .top{background:var(--red)}#chart span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font:600 17px "Barlow Condensed",sans-serif;padding-bottom:3px;white-space:nowrap}
+</style>
+<section id="levels" class="scr sheet" hidden><header><h2>Levels</h2><button data-home>Back</button></header><div class="in" id="lvGrid"></div></section>
+<section id="prog" class="scr sheet" hidden><header><h2>Your progress</h2><button data-home>Back</button></header><div class="in"><div class="nums" id="nums"></div><h3 id="chT" style="font-size:28px"></h3><div id="chart"></div><p id="chN" style="margin-top:10px"></p><div class="row" style="margin-top:34px"><button id="bClear">Clear progress</button><button id="bClearYes" hidden style="background:var(--red)">Yes, delete it all</button></div></div></section>
+
+<style>
+#hud{position:fixed;inset:0;z-index:2;pointer-events:none;color:var(--cream);text-shadow:0 2px 0 #16244f99,0 0 14px #16244f66}
+#hud .n{display:block}#hud>div{position:absolute}
+#hDist{left:max(20px,3vw);top:18px}#hDist .n{font-size:clamp(56px,9vw,104px)}#hDist p,#hSpd p{font-size:21px;font-weight:700}
+#hTop{right:max(20px,3vw);top:20px;text-align:right}#hearts{display:flex;gap:6px;justify-content:flex-end}#hearts svg{width:44px;height:44px;fill:var(--red);stroke:var(--cream);stroke-width:1.6}#hearts .x{fill:#16244f66}
+#hScore{font-size:46px;margin-top:8px}#hMul{font-size:30px;color:var(--gold)}
+#hSpd{left:max(20px,3vw);bottom:18px}#hSpd .n{font-size:72px}
+#hBar{left:50%;top:30px;width:min(30vw,420px);height:12px;transform:translateX(-50%);background:#16244f88;border-radius:6px}#hBar i{display:block;height:100%;width:0;background:var(--gold);border-radius:6px}
+#hAv{left:50%;bottom:26px;transform:translateX(-50%);width:min(40vw,460px);text-align:center;font-size:20px;font-weight:700}#hAv div{height:14px;background:#16244f88;border-radius:7px;margin-top:5px}#hAv i{display:block;height:100%;border-radius:7px;background:var(--cream)}#hAv.hot i{background:var(--red)}
+#big{left:0;right:0;top:11%;text-align:center;font:800 clamp(48px,min(9vw,15vh),120px)/1 "Barlow Condensed",sans-serif;opacity:0;transition:opacity .25s}#big.on{opacity:1}#big small{display:block;font-size:.38em;margin-top:8px}
+#pops{left:0;right:0;top:38%;text-align:center}#pops b{position:absolute;left:0;right:0;font:800 54px "Barlow Condensed",sans-serif;animation:pop .9s forwards}@keyframes pop{from{transform:translateY(20px) scale(.7);opacity:0}20%{transform:none;opacity:1}to{transform:translateY(-60px);opacity:0}}
+#bPause{position:fixed;z-index:3;right:max(20px,3vw);top:172px;font-size:18px;min-height:44px}
+#cam{position:fixed;z-index:4;right:max(20px,3vw);bottom:18px;width:clamp(150px,19vw,260px);border-radius:8px;border:4px solid var(--cream);background:var(--navy);display:block;transition:all .35s}
+#cam.large{right:50%;bottom:auto;top:max(20px,4vh);transform:translateX(50%);width:min(92vw,calc(62vh*4/3),900px)}
+@media(max-width:600px){#hBar{top:8px;width:60vw;height:8px}#bPause{top:150px}#menu{background:#16244fb0}}
+#white{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;background:radial-gradient(closest-side,#fff0 55%,#fff)}
+</style>
+<div id="white"></div>
+<div id="hud" hidden>
+  <div id="hDist"><span class="n">0 m</span><p id="hStage"></p></div><div id="hBar"><i></i></div>
+  <div id="hTop"><div id="hearts"></div><span class="n" id="hScore">0</span><span class="n" id="hMul"></span></div>
+  <div id="hSpd"><span class="n">0</span><p>km/h</p></div><div id="hAv" hidden>Avalanche behind you<div><i></i></div></div>
+  <div id="pops"></div><div id="big" role="status"></div>
+</div>
+<button id="bPause" hidden>Pause</button>
+<canvas id="cam" width="640" height="480" hidden aria-label="Camera picture with your body points"></canvas>
+
+<style>
+#setup{position:fixed;z-index:4;left:0;right:0;bottom:0;background:var(--cream);padding:18px 24px 22px;text-align:center;min-height:25vh;display:grid;align-content:center;justify-items:center;gap:10px}
+#setup h2{font-size:clamp(34px,6vw,68px)}#setup p{font-size:20px;max-width:60ch}#setup .row{justify-content:center;margin:0}#setup button{background:var(--navy);color:var(--cream)}
+#suP{width:min(420px,70vw);height:14px;background:#16244f22;border-radius:7px}#suP i{display:block;height:100%;width:0;background:var(--red);border-radius:7px}
+#card{display:grid;place-items:center;padding:20px;background:#16244f77}#card>div{background:var(--cream);padding:30px 34px;width:min(560px,100%);display:grid;gap:16px;border-radius:8px}
+#card h2{font-size:clamp(44px,8vw,72px)}#cBody{font-size:20px}#cBody .n{font-size:96px;color:var(--red)}#cBody .st svg{width:64px;height:64px}#card .row{margin:0}#cHint{font-size:17px}#card button:not(.go){background:var(--navy);color:var(--cream)}
+</style>
+<section id="setup" hidden><h2 id="suT"></h2><p id="suS" role="status"></p><div id="suP"><i></i></div><div class="row" id="suB"></div></section>
+<section id="card" class="scr" hidden><div role="dialog" aria-labelledby="cT"><h2 id="cT"></h2><div id="cBody"></div><div class="row"><button class="go" id="cGo"></button><button id="cAlt"></button></div><p id="cHint"></p></div></section>
+
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
