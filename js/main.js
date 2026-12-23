@@ -13,6 +13,7 @@ const stars = n => `<div class="st" role="img" aria-label="${n} of 3 stars">${[0
 
 const world = new World($('gl')), cam = new Tracker(), moves = new Moves(store.tune);
 let state = 'menu', G = null, inp = { steer: 0, tuck: 0, brake: 0, up: false, arms: null, lost: 0 }, jumpQ = -9, time = 0, upFor = 0;
+if (store.set.gfx) { world.ratio = Math.min(world.ratio, store.set.gfx[0]); world.sun.castShadow = store.set.gfx[1]; world.size(); }
 const useCam = () => store.set.input === 'camera';
 const rider = o => ({ s: 0, x: 0, h: 0, vh: 0, v: 0, head: 0, lean: 0, tuck: 0, brake: 0, up: false, arms: null, fall: 0, safe: 0, shake: 0, off: false, ...o });
 
@@ -246,7 +247,7 @@ function draw(dt) {
 function loop(now) {
   requestAnimationFrame(loop); const raw = (now - then) / 1000, dt = clamp(raw, 0, .06); then = now; tick(dt); draw(dt);
   /* keep it smooth on weaker computers: first fewer pixels, then no shadows */
-  if (state === 'play' && raw < .5) { slow += raw; if (++frames === 90) { if (slow / 90 > .024) { if (world.ratio > .8) { world.ratio = Math.max(.75, world.ratio * .75); world.size(); } else if (world.sun.castShadow) world.sun.castShadow = false; } slow = frames = 0; } }
+  if (state === 'play' && raw < .5) { slow += raw; if (++frames === 60) { if (slow / 60 > .024) { if (world.ratio > .8) { world.ratio = Math.max(.75, world.ratio * .75); world.size(); } else if (world.sun.castShadow) world.sun.castShadow = false; store.set.gfx = [world.ratio, world.sun.castShadow]; save(); } slow = frames = 0; } }
 }
 addEventListener('resize', () => world.size());
 home(); if (!window.__skiManual) requestAnimationFrame(t => { then = t; loop(t); });

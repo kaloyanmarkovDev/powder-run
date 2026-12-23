@@ -36,8 +36,8 @@ export class Course {
   }
   hw(s) { const n = this.level?.narrow || 0; return mix(12, 7.5, this.diff(s)) - n * .5 + Math.sin(s / 63) * .8; }
   /* snow height; the hill drops one metre in four */
-  y(x, s) {
-    const d = Math.abs(x - this.cx(s)) - this.hw(s);
+  y(x, s, cx = this.cx(s), hw = this.hw(s)) {
+    const d = Math.abs(x - cx) - hw;
     let h = -.25 * s + 1.3 * Math.sin(s / 37) + .5 * Math.sin(s / 17 + 1);
     if (d > 0) { const e = Math.min(d, 60); h += .06 * e + .011 * e * e + Math.min(1, d / 3) * (.45 + .4 * Math.sin(x * .45 + s * .21) * Math.sin(s * .33)); }
     return h;
@@ -85,10 +85,10 @@ export class Course {
   /* forest beside the piste for one 6 m strip; far enough out to be scenery, close enough to be a wall */
   forest(row) {
     const s = row * 6, out = [], c = this.cx(s), w = this.hw(s);
-    for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
-      if (hash(this.seed + 5, row, i * side) > .62) continue;
-      const off = 4.5 + i * 8 + hash(row, i * side, 3) * 7;
-      out.push({ t: 'pine', s: s + hash(row, i, side + 9) * 5, x: c + side * (w + off), z: 1 + hash(row, i, side) * 1.1 + i * .12 });
+    for (const side of [-1, 1]) for (let i = 0; i < 8; i++) {
+      if (hash(this.seed + 5, row, i * side) > .72) continue;
+      const off = 4.5 + i * 6.5 + hash(row, i * side, 3) * 6;
+      out.push({ t: 'pine', s: s + hash(row, i, side + 9) * 5, x: c + side * (w + off), z: .85 + hash(row, i, side) * .95 + i * .05 });
     }
     return out;
   }

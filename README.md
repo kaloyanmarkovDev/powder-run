@@ -25,7 +25,7 @@ Use Chrome or Edge, from a web address (GitHub Pages) or `npm start`. Stand 2 to
 Body tracking is Google MediaPipe, downloaded from jsDelivr and Google when you press play. It runs on your computer; the video never leaves it.
 
 ## Code
-No build step. `js/moves.js` turns body points into moves, `js/course.js` makes the mountain, `js/world.js` draws it, `js/main.js` runs the game.
+No build step. `js/moves.js` turns body points into moves, `js/course.js` makes the mountain, `js/world.js` draws it with the shapes from `js/shapes.js`, `js/main.js` runs the game.
 
 - `npm test` runs the move and course tests.
 - `node tests/replay.mjs my-moves.json` shows what the game understood from a saved moves file.
