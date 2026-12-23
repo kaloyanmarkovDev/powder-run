@@ -7,8 +7,8 @@ const SRC = Object.assign({
 
 const WORKER = `let pl=null;onmessage=async e=>{const m=e.data;
  if(m.init){try{self.exports={};self.module={exports:self.exports};
-   const r=await fetch(m.lib+'/vision_bundle.cjs');if(!r.ok)throw new Error('download '+r.status);
-   importScripts(URL.createObjectURL(new Blob([await r.text()],{type:'text/javascript'})));const V=self.module.exports;let err;
+   if(m.bundle)importScripts(m.bundle);else{const r=await fetch(m.lib+'/vision_bundle.cjs');if(!r.ok)throw new Error('download '+r.status);
+   importScripts(URL.createObjectURL(new Blob([await r.text()],{type:'text/javascript'})))}const V=self.module.exports;let err;
    for(const d of m.delegates){try{pl=await V.PoseLandmarker.createFromOptions({wasmLoaderPath:m.lib+'/wasm/vision_wasm_internal.js',wasmBinaryPath:m.lib+'/wasm/vision_wasm_internal.wasm'},{baseOptions:{modelAssetPath:m.model,delegate:d},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});break}catch(x){err=x}}
    if(!pl)throw err;postMessage({ready:1})}catch(x){postMessage({fail:String(x&&x.message||x)})}
  }else{let l=null;try{const r=pl.detectForVideo(m.bmp,m.t).landmarks[0];if(r)l=r.map(q=>[q.x,q.y,q.visibility])}catch(x){}m.bmp.close();postMessage({t:m.t,l})}}`;
@@ -33,13 +33,13 @@ export class Tracker {
         this.worker = new Worker(URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' })));
         this.worker.onmessage = e => this.msg(e.data);
         this.worker.onerror = e => { this.err = 'Body tracking stopped working: ' + e.message; this.busy = false; };
-        this.worker.postMessage({ init: 1, lib: SRC.lib, model: SRC.model, delegates: SRC.delegates || ['GPU', 'CPU'] });
+        this.worker.postMessage({ init: 1, lib: SRC.lib, bundle: SRC.bundle, model: SRC.model, delegates: SRC.delegates || ['GPU', 'CPU'] });
       }
       clearInterval(this.timer); this.timer = setInterval(() => this.grab(), 16);
       return true;
     } catch (e) {
       this.stop();
-      this.err = e.name === 'NotAllowedError' ? 'The browser blocked the camera. Open the game from its web link (not inside claude.ai) and allow the camera with the icon in the address bar.'
+      this.err = e.name === 'NotAllowedError' ? 'The camera is not allowed yet. Allow it when the browser asks, or with the icon in the address bar, then try again.'
         : e.name === 'NotReadableError' ? 'Another app is using the camera. Close it (Teams, Zoom, Camera) and try again.'
         : e.name === 'NoCamera' || e.name === 'NotFoundError' ? 'No camera found. Plug one in, or play with the keyboard.'
         : 'The camera did not start: ' + (e.message || e.name);

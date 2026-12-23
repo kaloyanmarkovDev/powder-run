@@ -121,7 +121,7 @@ function endCheck(A) {
   store.tune = fitTune(chk.pk); save(); moves.tune = store.tune;
   say(`${n} of 6 moves recognised`, (bad.length ? `Not seen clearly: ${bad.join(', ')}. More light and a bit more distance help. ` : '') + 'The game now fits how far you lean, crouch and jump.', 1);
   const file = new Blob([JSON.stringify({ v: 1, aspect: A, keep: KEEP, steps: CHECK.map(c => c[4]), peaks: chk.pk, tune: store.tune, base: chk.base, frames: chk.log })], { type: 'application/json' });
-  buttons([['Ski now', () => begin(0)], ['Try again', () => begin(-1)], ['Save moves file', () => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: 'my-moves.json' }); a.click(); }], ['Back', home]]);
+  buttons([['Ski now', () => begin(0)], ['Try again', () => begin(-1)], ['Save moves file', async () => { const d = await window.claude?.use?.('downloads'); if (d) return void d.save({ filename: 'my-moves.json', data: file }).catch(() => { }); const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: 'my-moves.json' }); a.click(); }], ['Back', home]]);
 }
 
 /* ===================== a run ===================== */
