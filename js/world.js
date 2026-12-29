@@ -1,7 +1,8 @@
 /* Everything you see on the mountain (three.js): light, sky, snow, forest, skier */
 import * as T from '../vendor/three.module.min.js';
 import { hash } from './course.js';
-import { mix, clamp, C, noise, fbm, at, cyl, ball, join, branchTexture, treeGeo, trunkGeo, GEO, rangeGeo } from './shapes.js';
+import { mix, clamp, C, noise, fbm, at, cyl, ball, join, branchTexture, treeGeo, trunkGeo, GEO, rangeGeo, deerParts, snowball, powerGeo, canvasTex } from './shapes.js';
+import { Crossings } from './crossings.js';
 
 /* one time of day per stage. el = height of the sun in degrees, amb = light from the sky, cl = clouds */
 const THEMES = [
@@ -61,7 +62,7 @@ class Skier {
   pose(p, dt) {
     const k = 1 - Math.exp(-dt * 14); this.c += ((p.air ? .25 : .16 + p.tuck * .84) - this.c) * k; this.l += (p.lean - this.l) * k;
     const a = .18 + this.c * .95, L = .87, hip = .06 + .1 + L * Math.cos(a) * .98;
-    for (const [i, g] of this.legs.entries()) { const bend = a + (i ? 1 : -1) * this.l * .16; g.hip.position.y = hip; g.hip.rotation.x = bend; g.knee.rotation.x = -2 * bend; g.foot.rotation.x = bend; }
+    for (const [i, g] of this.legs.entries()) { const bend = a + (i ? 1 : -1) * this.l * .16; g.hip.position.y = hip; g.hip.rotation.x = bend; this.sp = (this.sp || 0) + ((p.air && p.brake > .4 ? .62 : 0) - (this.sp || 0)) * k * .5; g.hip.rotation.z = (i ? 1 : -1) * this.sp; g.knee.rotation.x = -2 * bend; g.foot.rotation.x = bend; }
     this.torso.position.y = hip; this.torso.rotation.x = -(.22 + this.c * .85); this.head.rotation.x = .1 + this.c * .62;
     this.torso.rotation.z = this.l * .1; this.body.rotation.z = -this.l * .5;
     this.arms.forEach((m, i) => {
@@ -120,20 +121,31 @@ export class World {
     this.gp = new Float32Array(n * 3); this.gn = new Float32Array(n * 3); this.ge = new Float32Array(n * 3);
     for (let r = 0; r < ROWS - 1; r++) for (let c = 0; c < COLS - 1; c++) { const i = r * COLS + c; ix.push(i, i + 1, i + COLS, i + 1, i + COLS + 1, i + COLS); }
     g.setIndex(ix); g.setAttribute('position', new T.BufferAttribute(this.gp, 3)); g.setAttribute('normal', new T.BufferAttribute(this.gn, 3)); g.setAttribute('edge', new T.BufferAttribute(this.ge, 3));
-    this.gm = new T.MeshStandardMaterial({ color: '#f3f6fb', roughness: .82 });
-    this.gm.onBeforeCompile = s => {
-      s.vertexShader = 'attribute vec3 edge;varying vec3 vE;varying float vX;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvE=edge;vX=position.x;');
-      s.fragmentShader = 'varying vec3 vE;varying float vX;\n' + GLSL + `float tr(float x,float s){float d=1e3;for(int i=0;i<3;i++){float k=float(i);float c=sin(s*.043+k*2.1)*5.5+sin(s*.017+k*4.)*4.+(k-1.)*2.;d=min(d,abs(abs(x-c)-.17));}return smoothstep(.09,.03,d);}
+    this.holes = { value: new Float32Array(8).fill(1e9) };
+    const snow = opt => { const gm = new T.MeshStandardMaterial({ color: '#f3f6fb', roughness: .82 });
+    gm.onBeforeCompile = s => {
+      s.uniforms.holes = opt.main ? this.holes : { value: new Float32Array(8).fill(1e9) }; s.uniforms.uRock = { value: opt.rock || 0 }; s.uniforms.air = opt.air || { value: C('#fff') };
+      s.vertexShader = 'attribute vec3 edge;attribute float dep;varying vec3 vE;varying float vX;varying float vD;varying vec3 vN2;varying float vY;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvE=edge;vX=position.x;vD=dep;vN2=normal;vY=position.y;');
+      s.fragmentShader = 'varying vec3 vE;varying float vX;varying float vD;varying vec3 vN2;varying float vY;uniform float holes[8];uniform float uRock;uniform vec3 air;float rk;\n' + GLSL + `vec2 rw(vec2 p){p=mat2(.94,-.34,.34,.94)*p;return p+(vec2(fb(p*.3),fb(p*.3+19.))-.5)*1.5;}
+        float hr(vec2 p){vec2 q=rw(p);float k=1.-abs(2.*vn(q*vec2(.34,.11)+5.)-1.);float m=vn(p*.13+40.);return fb(q*vec2(.3,.62))*2.1+fb(q*vec2(1.15,1.9))*mix(.75,.35,m)+fb(p*5.5)*.13-pow(k,14.)*.7;}
+        float tr(float x,float s){float d=1e3;for(int i=0;i<3;i++){float k=float(i);float c=sin(s*.043+k*2.1)*5.5+sin(s*.017+k*4.)*4.+(k-1.)*2.;d=min(d,abs(abs(x-c)-.17));}return smoothstep(.09,.03,d);}
         float ht(vec2 q,float on,float nr,float md){float h=fb(q*vec2(.9,.6))*mix(.34,.05,on)+(fb(q*3.7)*mix(.09,.035,on))*md+vn(q*17.)*.012*nr;h+=on*nr*.008*sin(vE.y*26.)*(.4+.6*vn(q*vec2(.8,.12)));return h;}\n`
         + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        for(int i=0;i<4;i++)if(vE.z>holes[i*2]&&vE.z<holes[i*2+1])discard;
         float dist=length(vViewPosition),nr=1.-smoothstep(9.,34.,dist),md=1.-smoothstep(30.,120.,dist);vec2 q=vec2(vX,mod(vE.z,2000.));float on=1.-smoothstep(-.7,.5,vE.x+(vn(q*.7)-.5)*1.3);
-        float tk=tr(vE.y,mod(vE.z,2000.))*on*(1.-smoothstep(25.,80.,dist));diffuseColor.rgb*=1.-tk*.1-.05*(1.-fb(q*.35))-on*nr*.045*(.5-.5*sin(vE.y*26.));`)
+        float tk=tr(vE.y,mod(vE.z,2000.))*on*(1.-smoothstep(25.,80.,dist));diffuseColor.rgb*=1.-tk*.1-.05*(1.-fb(q*.35))-on*nr*.045*(.5-.5*sin(vE.y*26.));
+        rk=0.;if(uRock>.5){vec2 w=vec2(vX+vE.z*.7,vY);vec2 z=rw(w);float a=fb(z*.3),b=mix(fb(z*vec2(.35,1.25)),fb(z*vec2(1.3,.9)),.55),n=normalize(vN2).y;rk=smoothstep(.74,.5,n+(a-.5)*.5+(fb(w*1.7)-.5)*.35)*smoothstep(.05,.5,vD);
+          float led=hr(w+vec2(0.,.5))-hr(w);float cap=smoothstep(-.26,-.42,led+(fb(w*.4+60.)-.42)*.7)*.94;cap=max(cap,smoothstep(.42,.6,n+(fb(w*1.3)-.5)*.5));vec3 rc=mix(vec3(.12,.12,.13),vec3(.40,.38,.37),clamp((b-.28)*1.7+(a-.5)*.5,0.,1.));rc=mix(rc,vec3(.33,.25,.19),smoothstep(.5,.7,fb(w*.17+4.))*.45);rc*=.55+.85*fb(w*3.1);rc*=1.-.65*pow(1.-abs(2.*vn(z*vec2(.34,.11)+5.)-1.),14.);rc=mix(rc,vec3(.62,.70,.78),smoothstep(.6,.78,fb(vec2(w.x*.9,w.y*.1)+31.))*smoothstep(.3,2.5,vD)*.55);
+          diffuseColor.rgb=mix(diffuseColor.rgb,mix(rc,vec3(.9,.94,1.),cap),rk);rk*=1.-cap;}`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.9,rk);')
+        .replace('#include <fog_fragment>', `if(uRock>.5)gl_FragColor.rgb=mix(gl_FragColor.rgb,pow(air,vec3(.4545)),smoothstep(5.,42.,vD)*.62);
+        #include <fog_fragment>`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if(dist<150.){float e=mix(.035,.3,smoothstep(8.,70.,dist));float h0=ht(q,on,nr,md),hx=ht(q+vec2(e,0.),on,nr,md),hz=ht(q+vec2(0.,e),on,nr,md);vec2 gr=vec2(hx-h0,hz-h0)/e;gr.x+=on*nr*.17*cos(vE.y*26.)*(.5+.5*vn(q*vec2(.8,.12)));gr*=1.-.55*smoothstep(60.,260.,dist);normal=normalize(normal-(viewMatrix*vec4(gr.x,0.,-gr.y,0.)).xyz);}`)
+        if(dist<150.){float e=mix(.035,.3,smoothstep(8.,70.,dist));float h0=ht(q,on,nr,md),hx=ht(q+vec2(e,0.),on,nr,md),hz=ht(q+vec2(0.,e),on,nr,md);vec2 gr=vec2(hx-h0,hz-h0)/e;if(rk>.01){vec2 w=vec2(vX+vE.z*.7,vY);float k=mix(.05,.25,smoothstep(8.,70.,dist)),r0=hr(w);vec2 g2=vec2(hr(w+vec2(k,0.))-r0,hr(w+vec2(0.,k))-r0)/k;normal=normalize(normal-(viewMatrix*vec4(g2.x,g2.y,0.,0.)).xyz*.6*rk);}gr*=1.-rk;gr.x+=(1.-rk)*on*nr*.17*cos(vE.y*26.)*(.5+.5*vn(q*vec2(.8,.12)));gr*=1.-.55*smoothstep(60.,260.,dist);normal=normalize(normal-(viewMatrix*vec4(gr.x,0.,-gr.y,0.)).xyz);}`)
         .replace('#include <opaque_fragment>', `vec2 gq=floor(q*46.);float gl=step(.9965,hh(gq+floor(vec2(vViewPosition.x*3.,vViewPosition.y*3.))));outgoingLight+=gl*nr*directLight.color*.35;
         #include <opaque_fragment>`);
       if (!/directLight/.test(s.fragmentShader)) s.fragmentShader = s.fragmentShader.replace('directLight.color', 'vec3(1.)');
-    };
+    }; return gm; }; this.gm = snow({ main: 1 }); this.cross = new Crossings(S, snow, GLSL);
     this.gmesh = new T.Mesh(g, this.gm); this.gmesh.frustumCulled = false; this.gmesh.receiveShadow = true; S.add(this.gmesh);
     this.off = Array.from({ length: COLS }, (_, i) => { const u = i / (COLS - 1) * 2 - 1; return Math.sign(u) * (Math.abs(u) * 17 + Math.pow(Math.abs(u), 3) * 95); });
 
@@ -149,7 +161,7 @@ export class World {
     }
     const kinds = { rock: [std(), 150], snowman: [std({ roughness: .75 }), 120], log: [std(), 220], flagR: [std({ roughness: .55 }), 80], flagB: [std({ roughness: .55 }), 80], coin: [std({ metalness: .75, roughness: .25, emissive: '#c26a00', emissiveIntensity: .55 }), 340], ramp: [std(), 26] };
     for (const [k, [m, max]] of Object.entries(kinds)) this.pool[k] = new Pool(S, GEO[k](), m, max);
-    this.skier = new Skier(S);
+    this.skier = new Skier(S); this.animals(S, std);
 
     /* flying snow: spray from the skis, and snowfall */
     const dot = document.createElement('canvas'); dot.width = dot.height = 64; const q = dot.getContext('2d'), gr = q.createRadialGradient(32, 32, 1, 32, 32, 31); gr.addColorStop(0, '#fff'); gr.addColorStop(.35, '#ffffffa0'); gr.addColorStop(1, '#fff0'); q.fillStyle = gr; q.fillRect(0, 0, 64, 64);
@@ -182,22 +194,43 @@ export class World {
     this.shotL.color.copy(this.sun.color); this.shotL.intensity = this.sun.intensity * .8; this.shotL.position.copy(this.dir); const cc = R.getClearColor(new T.Color()), ca = R.getClearAlpha(); R.setClearColor('#1d3024', 0); R.setRenderTarget(this.shot); R.clear(); R.render(this.shotS, this.shotC); R.setRenderTarget(null); R.setClearColor(cc, ca);
   }
 
+  animals(S, std) {
+    /* fine grain on the skin of a thing itself: fur in strokes, packed snow in crumbs */
+    const grain = (m, sc, amt, col) => { m.onBeforeCompile = s => { s.vertexShader = 'varying vec3 vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;'); s.fragmentShader = 'varying vec3 vO;\n' + GLSL + `float g3(vec3 p){return fb(p.xy+p.z*.7)+fb(p.zy*1.1-p.x*.6+9.);}\n` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\nvec3 gp=vO*vec3(${sc});float g0=g3(gp);diffuseColor.rgb*=1.+(g0-.98)*${col};`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{vec3 X=dFdx(-vViewPosition),Y=dFdy(-vViewPosition);float a=dFdx(g0),b=dFdy(g0);vec3 r1=cross(Y,normal),r2=cross(normal,X);float dt=dot(X,r1);normal=normalize(abs(dt)*normal-sign(dt)*(a*r1+b*r2)*${amt});}`); }; m.customProgramCacheKey = () => 'grain' + sc + amt + col; return m; };
+    this.cross.stone = grain(this.cross.stone, '3.,3.,3.', '.05', '.35');
+    const d = deerParts(), m = grain(std({ roughness: .95 }), '46.,30.,13.', '.012', '.85'), herd = this.herd = []; for (let i = 0; i < 6; i++) {
+      const g = new T.Group(), mesh = (geo, p, x = 0, y = 0, z = 0) => { const o = new T.Mesh(geo, m), h = new T.Group(); h.position.set(x, y, z); o.castShadow = o.receiveShadow = true; h.add(o); p.add(h); return h; }; const b = new T.Group(); g.add(b); mesh(d.body, b); const horn = mesh(d.horn, b), legs = [];
+      for (const [x, z, u, l, ky, hind] of [[-.1, -.42, d.fu, d.fl, .43, 0], [.1, -.42, d.fu, d.fl, .43, 0], [-.105, .43, d.hu, d.hl, .43, 1], [.105, .43, d.hu, d.hl, .43, 1]]) { const h = mesh(u, b, x, hind ? .93 : .9, z), k = mesh(l, h, 0, -ky, 0); legs.push({ h, k, hind, x }); } g.visible = false; S.add(g); herd.push({ g, b, legs, horn, used: null });
+    }
+    const sg = snowball(), sm = grain(std({ roughness: .85 }), '5.,5.,5.', '.11', '.28'); this.balls = Array.from({ length: 5 }, () => { const o = new T.Mesh(sg, sm); o.castShadow = o.receiveShadow = true; o.visible = false; o.rotation.order = 'YXZ'; S.add(o); return { o, used: null }; });
+    /* power-ups: a glass bubble, the thing inside, and a glow on the snow */
+    const fres = (col, k) => new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { c: { value: C(col) }, k: { value: k }, t: { value: 0 } }, vertexShader: 'varying vec3 n,v,p;void main(){p=position;n=normalize(normalMatrix*normal);vec4 q=modelViewMatrix*vec4(position,1.);v=normalize(-q.xyz);gl_Position=projectionMatrix*q;}', fragmentShader: 'varying vec3 n,v,p;uniform vec3 c;uniform float k,t;void main(){float f=1.-abs(dot(normalize(n),normalize(v)));float h=pow(max(dot(reflect(-v,n),normalize(vec3(.4,.8,.4))),0.),60.);float b=.5+.5*sin(p.y*9.-t*4.);gl_FragColor=vec4(c*(pow(f,2.4)*1.5+.05+b*f*.12)+vec3(h*.8),1.)*k;}' });
+    const COL = { shield: '#58a8ff', magnet: '#ff5a4d', boost: '#ffc53a' }, halo = canvasTex(128, 128, q => { const g = q.createRadialGradient(64, 64, 8, 64, 64, 62); g.addColorStop(0, '#fff'); g.addColorStop(.35, '#ffffff66'); g.addColorStop(.72, '#ffffff22'); g.addColorStop(.8, '#ffffffaa'); g.addColorStop(.86, '#ffffff22'); g.addColorStop(1, '#fff0'); q.fillStyle = g; q.fillRect(0, 0, 128, 128); });
+    this.powers = Object.keys(COL).flatMap(k => [0, 1].map(() => { const g = new T.Group(), i = new T.Mesh(powerGeo[k](), std({ roughness: .28, metalness: .35, emissive: COL[k], emissiveIntensity: .22 })); i.castShadow = true; i.scale.setScalar(1.25); const b = new T.Mesh(ball(.68, 40), fres(COL[k], 1)), r = new T.Mesh(new T.PlaneGeometry(3, 3).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: halo, color: COL[k], transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: .7 })); g.add(i, b, r); g.visible = false; S.add(g); return { k, g, i, b, r, used: null }; }));
+    this.bubble = new T.Mesh(ball(1.25, 48), fres('#58a8ff', .8)); this.bubble.visible = false; S.add(this.bubble);
+    /* streaks of snow when the boost is on */
+    const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.BufferAttribute(new Float32Array(90 * 6), 3)); this.streaks = new T.LineSegments(lg, new T.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false })); this.streaks.frustumCulled = false; S.add(this.streaks);
+  }
+
   /* start a new run on this course */
   load(course) {
+    this.cross.clear(); this.holes.value.fill(1e9); this.movers = []; for (const l of [this.herd, this.balls, this.powers]) for (const o of l) { o.used = null; (o.g || o.o).visible = false; }
     this.course = course; for (const p of Object.values(this.pool)) p.clear(); this.items = []; this.scen = []; this.row = null; this.forestAt = -4; this.lastTrack = null; this.track.geometry.attributes.position.array.fill(0); this.track.geometry.attributes.position.needsUpdate = true; this.ti = 0;
     this.setTheme(course.theme(0), 1); this.relight(); this.litAt = 0; this.dark = 0; this.camP = null;
     const L = course.level; this.arch.visible = !!L; if (L) {
       const s = L.len, w = course.hw(s) + 1.4, pts = []; for (let i = 0; i <= 24; i++) { const a = Math.PI * i / 24; pts.push(new T.Vector3(-Math.cos(a) * w * (1 + .06 * Math.sin(a)), Math.pow(Math.sin(a), .55) * 7.6 - .5, 0)); }
       this.arch.position.set(course.cx(s), course.y(course.cx(s), s), -s); this.arch.children[0].geometry.dispose(); this.arch.children[0].geometry = new T.TubeGeometry(new T.CatmullRomCurve3(pts), 90, .72, 22); const k = this.arch.children[1]; k.scale.set(w * 1.15, w * .18, 1); k.position.set(0, 6.1 - w * .09, .1);
     }
-    this.stream(0);
+    do this.stream(0); while (this.cross.list.some(g => g.todo.length));
   }
   stream(s) {
-    const c = this.course, P = this.pool;
+    const c = this.course, P = this.pool; if (this.cross.stream(c, s, SEE - 20)) this.holes.value.set(this.cross.holes());
     for (const o of c.fill(s + SEE)) {
       const y = c.y(o.x, o.s), z = -o.s; o.y = y;
       if (o.t === 'gate') { const k = P[o.red ? 'flagR' : 'flagB']; o.p = [[k, k.add(o.x - o.w, c.y(o.x - o.w, o.s), z)], [k, k.add(o.x + o.w, c.y(o.x + o.w, o.s), z)]]; }
       else if (o.t === 'log') { o.p = []; const n = Math.ceil(o.w * 2 / 3); for (let i = 0; i < n; i++) { const x = o.x - o.w + (i + .5) * o.w * 2 / n; o.p.push([P.log, P.log.add(x, c.y(x, o.s) - .05, z, (hash(i, o.s) - .5) * .12)]); } }
+      else if (o.t === 'cross') o.p = null; else if (o.t === 'deer' || o.t === 'ball') { o.p = null; o.x0 = c.cx(o.s) - o.dir * (c.hw(o.s) + (o.t === 'deer' ? 9 : 7)); o.x = o.x0; o.go = 0; o.s1 = o.s; this.movers.push(o); }
+      else if (o.t === 'power') { o.p = null; const u = this.powers.find(q => q.k === o.k && !q.used); if (u) { u.used = o; o.u = u; u.g.visible = true; u.g.position.set(o.x, y, z); } }
       else if (o.t === 'ramp') o.p = [[P.ramp, P.ramp.add(o.x, y - .12, z)]];
       else if (o.t === 'coin') o.p = [[P.coin, P.coin.add(o.x, y + .8 + (o.h || 0), z)]];
       else if (o.t === 'tree') { o.y -= .25; this.plant(o); }
@@ -221,9 +254,24 @@ export class World {
     this.hide(o); const k = Math.floor(hash(o.s * 9, 3) * TREES), P = this.pool, a = hash(o.s * 7) * 6.28, z = (o.z || 1) * (o.t === 'pine' ? 1.12 : 1), r = (hash(o.s * 5, 8) - .5) * .06; o.pic = !near;
     o.p = near ? [[P['leaf' + k], P['leaf' + k].add(o.x, o.y, -o.s, a, z, r)], [P['bark' + k], P['bark' + k].add(o.x, o.y, -o.s, a, z, r)]] : [[P['pic' + k], P['pic' + k].add(o.x, o.y, -o.s, 0, z, r)]];
   }
-  hide(o) { for (const [p, i] of o.p || []) p.drop(i); o.p = null; }
+  hide(o) { for (const [p, i] of o.p || []) p.drop(i); o.p = null; if (o.u) { o.u.used = null; o.u.g.visible = false; o.u = null; } }
 
   puff(x, y, z, vx, vy, vz, n, spread = 1) { const a = this.spray.geometry.attributes.position.array; while (n-- > 0) { const i = this.si = (this.si + 1) % SPRAY, v = this.sv[i], r = () => (Math.random() - .5) * spread; a[i * 3] = x + r() * .4; a[i * 3 + 1] = y; a[i * 3 + 2] = z + r() * .4; v.x = vx + r() * 3; v.y = vy + Math.random() * 1.6 * spread; v.z = vz + r() * 3; v.l = .4 + Math.random() * .5; } }
+
+  /* deer and rolling snowballs */
+  drawMovers(p, dt, time) {
+    const c = this.course; for (const o of this.movers) {
+      const deer = o.t === 'deer', list = deer ? this.herd : this.balls; if (!o.m && o.go && !o.gone) { o.m = list.find(q => !q.used); if (o.m) { o.m.used = o; if (deer) { o.m.horn.visible = o.buck; } } } if (!o.m) continue; const m = o.m, y = c.y(o.x, o.s), obj = m.g || m.o;
+      if (o.gone || o.s < p.s - 14) { obj.visible = false; m.used = null; o.m = null; o.gone = 1; continue; } obj.visible = true;
+      if (deer) {
+        const f = o.dist * 1.42 + o.s1, hop = Math.max(0, Math.sin(f)) * .34, sl = Math.atan(c.y(o.x + .5, o.s) - c.y(o.x - .5, o.s)); obj.position.set(o.x, y + hop * o.z - .04, -o.s); obj.rotation.set(0, -o.dir * Math.PI / 2 + o.turn, 0); obj.scale.setScalar(o.z * 1.12); m.b.rotation.x = Math.cos(f) * .13 + sl * o.dir; m.b.position.y = 0;
+        for (const [i, l] of m.legs.entries()) { const a = f + (l.hind ? 2.5 : 0) + (i % 2) * .42, s = Math.sin(a), k = Math.cos(a); l.h.rotation.x = s * (l.hind ? .82 : .78) + (l.hind ? .12 : -.02); l.k.rotation.x = l.hind ? .22 + Math.max(0, k) * -1.25 - .3 : -Math.max(0, k) * 1.45; }
+        if (dt && hop < .05 && Math.random() < .5) this.puff(o.x, y + .1, -o.s, o.dir * 1.5, 1.4, 0, 5, .9);
+      } else { const r = o.z; obj.position.set(o.x, y + r * .86 + Math.abs(Math.sin(o.dist * 1.1)) * .06, -o.s); obj.scale.setScalar(r); obj.rotation.set(-o.dist / r, -Math.atan2(o.dir * o.vx, o.vs), 0); if (dt && Math.random() < .8) this.puff(o.x, y + .15, -o.s + r * .5, 0, 1.6, .5, 3, 1.5); }
+    }
+    while (this.movers.length && this.movers[0].gone) this.movers.shift();
+    for (const u of this.powers) if (u.used) { const b = Math.sin(time * 2.2 + u.used.s) * .09; u.i.position.y = u.b.position.y = 1.15 + b; u.i.rotation.y = time * 1.7; u.r.position.y = .12; u.r.rotation.x = Math.atan(c.y(u.used.x, u.used.s + 1.5) / 3 - c.y(u.used.x, u.used.s - 1.5) / 3); u.r.material.opacity = .5 + Math.sin(time * 4) * .15; u.b.material.uniforms.t.value = time; }
+  }
 
   /* p: the state of the player */
   draw(p, dt, time, still) {
@@ -232,12 +280,18 @@ export class World {
     /* a new time of day also changes the light from the sky */
     if (this.left > .004) { this.dark = 1; if (time - this.litAt > .7) { this.relight(); this.litAt = time; } } else if (this.dark) { this.dark = 0; this.relight(); }
     const pit = Math.atan2(c.y(p.x, p.s + 1) - c.y(p.x, p.s - 1), 2);
-    S.position.set(p.x, y, z); S.rotation.set(p.h > .05 ? pit * .4 : pit, -p.head, 0, 'YXZ'); this.skier.pose({ ...p, air: p.h > .05 }, dt);
+    this.cross.update(time, this.scene.fog.color, this.night); this.drawMovers(p, dt, time);
+    S.position.set(p.x, y, z); S.rotation.set(p.h > .05 ? pit * .4 : pit, -p.head - (p.spin || 0), 0, 'YXZ');
+    /* a flip turns around the belly, not around the feet */
+    if (p.flip) { S.position.y += .95 - Math.cos(p.flip) * .95; S.position.z -= Math.sin(p.flip) * .95 * Math.cos(p.head); S.rotation.x += p.flip; }
+    if (p.drop > 0) { S.rotation.x -= p.drop * 1.6; S.rotation.z = Math.sin(p.drop * 5) * .5; }
+    const B = this.bubble; B.visible = p.shield > 0 && !(p.shield < 2.5 && Math.sin(time * 18) > .3); if (B.visible) { B.position.set(p.x, y + .85, z); B.material.uniforms.t.value = time; }
+    const sk = this.streaks, bo = p.boost > 0 ? 1 : 0; sk.material.opacity += (bo * .5 - sk.material.opacity) * (1 - Math.exp(-dt * 5)); sk.visible = sk.material.opacity > .02; if (sk.visible) { const a = sk.geometry.attributes.position, C2 = this.cam.position; for (let i = 0; i < 90; i++) { const an = hash(i, 1) * 6.28, r = 2.2 + hash(i, 2) * 6, q = -((hash(i, 3) * 40 - time * 55) % 40 + 40) % 40, X = C2.x + Math.cos(an) * r, Y = C2.y + Math.sin(an) * r * .7; a.setXYZ(i * 2, X, Y, C2.z + q); a.setXYZ(i * 2 + 1, X, Y - .25, C2.z + q - 1.6); } a.needsUpdate = true; } this.skier.pose({ ...p, air: p.h > .05 }, dt);
     this.skier.body.rotation.x = p.fall > 0 ? -Math.min(1, (1.3 - p.fall) * 4) * Math.min(1, p.fall * 2.5) * 1.25 : 0; S.visible = !(p.safe > 0 && p.fall <= 0 && Math.sin(time * 24) > .4);
 
-    for (const o of this.items) if (o.t === 'coin' && o.p && o.s < p.s + 90) { const [k, i] = o.p[0]; k.set(i, o.x, o.y + .8 + (o.h || 0) + Math.sin(time * 3 + o.s) * .1, -o.s, time * 2.4 + o.s, 1); }
+    for (const o of this.items) if (o.t === 'coin' && o.p && o.s < p.s + 90) { const [k, i] = o.p[0]; k.set(i, o.x, o.y + .8 + (o.h || 0) + Math.sin(time * 3 + o.s) * .1 + (o.dy || 0), -o.s - (o.ds || 0), time * 2.4 + o.s, 1); }
 
-    if (p.h <= .05 && p.v > 1) {
+    if (p.h <= .05 && p.h > -.05 && p.v > 1) {
       if (!this.lastTrack || Math.hypot(p.x - this.lastTrack.x, p.s - this.lastTrack.s) > .9) {
         const L = this.lastTrack, a = this.track.geometry.attributes.position, ch = Math.cos(p.head), sh = Math.sin(p.head), pt = (o, w) => { const x = o.x + ch * w, s = o.s - sh * w; return [x, c.y(x, s) + .035, -s]; };
         if (L && Math.hypot(p.x - L.x, p.s - L.s) < 4) for (const w of [-.17, .17]) { a.array.set([...pt(L, w - .06), ...pt(L, w + .06), ...pt(p, w - .06), ...pt(p, w + .06)], this.ti * 12); this.ti = (this.ti + 1) % (this.TN * 2); a.needsUpdate = true; }
@@ -248,10 +302,10 @@ export class World {
     const a = this.spray.geometry.attributes.position; for (let i = 0; i < SPRAY; i++) { const v = this.sv[i]; if (v.l <= 0) continue; v.l -= dt; v.y -= 7 * dt; a.array[i * 3] += v.x * dt; a.array[i * 3 + 1] += v.y * dt; a.array[i * 3 + 2] += v.z * dt; if (v.l <= 0) a.array[i * 3 + 1] = -99999; } a.needsUpdate = true;
 
     /* camera */
-    const wide = clamp(1.5 / this.cam.aspect, 1, 2), hx = Math.sin(p.head * .35); const want = p.view === 'menu' ? [p.x - .6, y + 1.7, z + 4.6] : [p.x - hx * 6 , gy + p.h * .55 + 3.7 + (wide - 1) * 1.5, z + 6.8 * (1 + (wide - 1) * .4)];
+    const wide = clamp(1.5 / this.cam.aspect, 1, 2), hx = Math.sin(p.head * .35); const want = p.view === 'menu' ? [p.x - .6, y + 1.7, z + 4.6] : [p.x - hx * 6 , gy + (p.h > 0 ? p.h * .62 : p.h * .1) + 3.7 + (wide - 1) * 1.5, z + 6.8 * (1 + (wide - 1) * .4)];
     this.camP ||= want; const kx = 1 - Math.exp(-dt * 7); this.camP[0] += (want[0] - this.camP[0]) * kx; this.camP[1] += (want[1] - this.camP[1]) * (1 - Math.exp(-dt * 12)); this.camP[2] = want[2];
-    this.cam.position.set(...this.camP); const f = 58 + clamp(p.v, 0, 45) * .5; this.cam.fov += (f - this.cam.fov) * (1 - Math.exp(-dt * 3)); this.cam.updateProjectionMatrix();
-    if (p.view === 'menu') this.cam.lookAt(p.x - (this.cam.aspect > 1 ? 1.5 : 0), y + (this.cam.aspect > 1 ? 1.15 : 2.2), z - 1); else { const s = p.s + 12, x = mix(p.x, c.cx(s), .3); this.cam.lookAt(x, c.y(x, s) + 1.2 + p.h * .3, -s); }
+    this.cam.position.set(...this.camP); const f = 58 + clamp(p.v, 0, 45) * .5 + bo * 9; this.cam.fov += (f - this.cam.fov) * (1 - Math.exp(-dt * 3)); this.cam.updateProjectionMatrix();
+    if (p.view === 'menu') this.cam.lookAt(p.x - (this.cam.aspect > 1 ? 1.5 : 0), y + (this.cam.aspect > 1 ? 1.15 : 2.2), z - 1); else { const s = p.s + 12, x = mix(p.x, c.cx(s), .3); this.cam.lookAt(x, c.y(x, s) + 1.2 + (p.h > 0 ? p.h * .5 : Math.max(-9, p.h * .8)), -s); }
     if (p.shake > 0 && !still) this.cam.position.x += (Math.random() - .5) * p.shake * .25, this.cam.position.y += (Math.random() - .5) * p.shake * .25;
     this.far.position.set(this.cam.position.x, this.cam.position.y - 8, this.cam.position.z);
     const D = this.dir, tx = p.x + D.x * 12, ts = p.s + 22; this.sun.target.position.set(tx, c.y(p.x, ts), -ts); this.sun.position.copy(this.sun.target.position).addScaledVector(D, 120);

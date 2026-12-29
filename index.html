@@ -72,7 +72,9 @@ p{margin:0}[hidden]{display:none!important}#gl{position:fixed;inset:0;width:100%
 #hud .n{display:block}#hud>div{position:absolute}
 #hDist{left:max(20px,3vw);top:18px}#hDist .n{font-size:clamp(56px,9vw,104px)}#hDist p,#hSpd p{font-size:21px;font-weight:700}
 #hTop{right:max(20px,3vw);top:20px;text-align:right}#hearts{display:flex;gap:6px;justify-content:flex-end}#hearts svg{width:44px;height:44px;fill:var(--red);stroke:var(--cream);stroke-width:1.6}#hearts .x{fill:#16244f66}
-#hScore{font-size:46px;margin-top:8px}#hMul{font-size:30px;color:var(--gold)}
+#hScore{font-size:46px;margin-top:8px}#hMul{font-size:32px;color:var(--gold)}#hMul.hit{animation:hit .35s}@keyframes hit{40%{transform:scale(1.45)}}#hTop u{display:block;height:7px;width:150px;margin:6px 0 0 auto;border-radius:4px;overflow:hidden}#hCh{display:block;height:100%;width:0;margin-left:auto;background:var(--gold);border-radius:4px}
+#pw{left:max(20px,3vw);top:50%;transform:translateY(-50%);display:grid;gap:12px}#pw div{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(closest-side,#16244fee 80%,#0000 82%),conic-gradient(var(--c) var(--p),#16244f66 0)}#pw svg{width:42px;height:42px;fill:var(--c)}
+#trick{left:0;right:0;bottom:17%;text-align:center;font:800 clamp(34px,5.4vw,70px)/1 "Barlow Condensed",sans-serif;color:var(--gold);opacity:0;transform:scale(.8);transition:all .16s}#trick.on{opacity:1;transform:none}#fade{position:fixed;inset:0;z-index:1;pointer-events:none;background:#eef4fa;opacity:0;transition:opacity .3s}
 #hSpd{left:max(20px,3vw);bottom:18px}#hSpd .n{font-size:72px}
 #hBar{left:50%;top:30px;width:min(30vw,420px);height:12px;transform:translateX(-50%);background:#16244f88;border-radius:6px}#hBar i{display:block;height:100%;width:0;background:var(--gold);border-radius:6px}
 #hAv{left:50%;bottom:26px;transform:translateX(-50%);width:min(40vw,460px);text-align:center;font-size:20px;font-weight:700}#hAv div{height:14px;background:#16244f88;border-radius:7px;margin-top:5px}#hAv i{display:block;height:100%;border-radius:7px;background:var(--cream)}#hAv.hot i{background:var(--red)}
@@ -84,10 +86,11 @@ p{margin:0}[hidden]{display:none!important}#gl{position:fixed;inset:0;width:100%
 @media(max-width:600px){#hBar{top:8px;width:60vw;height:8px}#bPause{top:150px}#menu{background:#16244fb0}}
 #white{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;background:radial-gradient(closest-side,#fff0 55%,#fff)}
 </style>
-<div id="white"></div>
+<div id="white"></div><div id="fade"></div>
 <div id="hud" hidden>
   <div id="hDist"><span class="n">0 m</span><p id="hStage"></p></div><div id="hBar"><i></i></div>
-  <div id="hTop"><div id="hearts"></div><span class="n" id="hScore">0</span><span class="n" id="hMul"></span></div>
+  <div id="hTop"><div id="hearts"></div><span class="n" id="hScore">0</span><span class="n" id="hMul"></span><u><i id="hCh"></i></u></div>
+  <div id="pw"><div id="pw_shield" style="--c:#7dbcff" hidden><svg viewBox="0 0 24 24"><path d="M12 1.500l8.500 3v6.500c0 5.500-3.600 9.600-8.500 11.500C7.100 20.600 3.500 16.500 3.500 11V4.500z"/></svg></div><div id="pw_magnet" style="--c:#ff7a6d" hidden><svg viewBox="0 0 24 24"><path d="M3 2h5.500v10a3.500 3.500 0 0 0 7 0V2H21v10a9 9 0 0 1-18 0zM3 5.500h5.500v1.800H3zm12.500 0H21v1.800h-5.500z" fill-rule="evenodd"/></svg></div><div id="pw_boost" style="--c:#ffd045" hidden><svg viewBox="0 0 24 24"><path d="M14.500 1L4 13.500h6.500L8.500 23 20 9.500h-7z"/></svg></div></div><div id="trick"></div>
   <div id="hSpd"><span class="n">0</span><p>km/h</p></div><div id="hAv" hidden>Avalanche behind you<div><i></i></div></div>
   <div id="pops"></div><div id="big" role="status"></div>
 </div>
@@ -99,22 +102,24 @@ p{margin:0}[hidden]{display:none!important}#gl{position:fixed;inset:0;width:100%
 #setup h2{font-size:clamp(34px,6vw,68px)}#setup p{font-size:20px;max-width:60ch}#setup .row{justify-content:center;margin:0}#setup button{background:var(--navy);color:var(--cream)}
 #suP{width:min(420px,70vw);height:14px;background:#16244f22;border-radius:7px}#suP i{display:block;height:100%;width:0;background:var(--red);border-radius:7px}
 #card{display:grid;place-items:center;padding:20px;background:#16244f77}#card>div{background:var(--cream);padding:30px 34px;width:min(560px,100%);display:grid;gap:16px;border-radius:8px}
-#card h2{font-size:clamp(44px,8vw,72px)}#cBody{font-size:20px}#cBody .n{font-size:96px;color:var(--red)}#cBody .st svg{width:64px;height:64px}#card .row{margin:0}#cHint{font-size:17px}#card button:not(.go){background:var(--navy);color:var(--cream)}
+#card h2{font-size:clamp(44px,8vw,72px)}#cBody{font-size:20px}#cBody .n{font-size:96px;color:var(--red)}#cBody .st svg{width:64px;height:64px}#card .row{margin:0}#cHint{font-size:17px}.tl{display:grid;grid-template-columns:auto 1fr;gap:3px 18px;margin-top:14px;font-size:18px}.tl b{grid-column:1/-1;font:800 26px 'Barlow Condensed',sans-serif}.tl span:nth-child(even){font-weight:700}#card button:not(.go){background:var(--navy);color:var(--cream)}
 </style>
 <section id="setup" hidden><h2 id="suT"></h2><p id="suS" role="status"></p><div id="suP"><i></i></div><div class="row" id="suB"></div></section>
 <section id="card" class="scr" hidden><div role="dialog" aria-labelledby="cT"><h2 id="cT"></h2><div id="cBody"></div><div class="row"><button class="go" id="cGo"></button><button id="cAlt"></button></div><p id="cHint"></p></div></section>
 
 <!-- Raise v= everywhere here on each release, so browsers never mix old and new files -->
 <script type="importmap">{"imports":{
-  "./js/course.js": "./js/course.js?v=6",
-  "./js/moves.js": "./js/moves.js?v=6",
-  "./js/shapes.js": "./js/shapes.js?v=6",
-  "./js/sound.js": "./js/sound.js?v=6",
-  "./js/store.js": "./js/store.js?v=6",
-  "./js/tracker.js": "./js/tracker.js?v=6",
-  "./js/world.js": "./js/world.js?v=6"
+  "./js/crossings.js": "./js/crossings.js?v=8",
+  "./js/tricks.js": "./js/tricks.js?v=8",
+  "./js/course.js": "./js/course.js?v=8",
+  "./js/moves.js": "./js/moves.js?v=8",
+  "./js/shapes.js": "./js/shapes.js?v=8",
+  "./js/sound.js": "./js/sound.js?v=8",
+  "./js/store.js": "./js/store.js?v=8",
+  "./js/tracker.js": "./js/tracker.js?v=8",
+  "./js/world.js": "./js/world.js?v=8"
 }}</script>
 <script>addEventListener("error",e=>{if(/webgl/i.test(e.message||""))document.querySelector("#menu p").textContent="This browser has 3D graphics switched off. Turn on hardware acceleration in its settings, or try Chrome or Edge on another computer."})</script>
-<script type="module" src="js/main.js?v=6"></script>
+<script type="module" src="js/main.js?v=8"></script>
 </body>
 </html>

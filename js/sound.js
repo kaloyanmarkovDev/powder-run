@@ -5,7 +5,7 @@ function noise(freq, q) {
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
   s.buffer = b; s.loop = true; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0;
-  s.connect(f).connect(g).connect(out); s.start(); return { f, g };
+  s.connect(f).connect(g).connect(out); s.start(); return { f, g, buf: b };
 }
 export function wake() {
   try {
@@ -24,12 +24,14 @@ function tone(f, at, len, type = 'triangle', vol = .2, to) {
   o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len);
 }
+function burst(f, len, vol, to) { const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime; s.buffer = wind.buf; s.loop = true; b.type = 'lowpass'; b.frequency.setValueAtTime(f, t); if (to) b.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(b).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + len); }
 const FX = {
   coin: n => tone(880 * 2 ** (Math.min(n, 12) / 12), 0, .16),
   gate: () => { tone(660, 0, .1); tone(990, .07, .2); },
   jump: () => tone(240, 0, .28, 'sine', .25, 620),
   land: () => tone(110, 0, .18, 'sine', .4, 50),
   trick: () => [784, 988, 1175].forEach((f, i) => tone(f, i * .06, .2)),
+  splash: () => { burst(900, .7, .5, 300); burst(3200, .35, .3, 900); }, smash: () => { burst(1400, .3, .5, 300); tone(120, 0, .2, 'sine', .4, 50); }, fall: () => tone(620, 0, .9, 'sine', .14, 120), wood: () => burst(320, .1, .3), rumble: () => burst(90, 1.1, .8, 60), snort: () => { burst(700, .18, .3, 400); }, power: () => [523, 784, 1047, 1568].forEach((f, i) => tone(f, i * .055, .3, 'triangle', .18)), end: () => tone(660, 0, .25, 'triangle', .12, 330), up: () => { tone(740, 0, .12); tone(1110, .06, .2); }, near: () => burst(2400, .22, .22, 700),
   crash: () => { tone(160, 0, .4, 'sawtooth', .25, 40); tone(90, .05, .4, 'square', .15, 30); },
   tick: () => tone(520, 0, .12), go: () => tone(1040, 0, .4),
   stage: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .09, .28)),
