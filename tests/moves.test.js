@@ -60,6 +60,16 @@ test('a hop is seen within 100 ms', () => {
   const p = player(), v = 1.66; const o = p.run(q => { const u = q * 1.0 - .3; return { up: u > 0 && u < .34 ? v * u - 4.9 * u * u : 0 }; }, 1000);
   const i = o.findIndex(q => q.jump); assert.ok(i * 33 - 300 < 100, `${i * 33 - 300} ms`); assert.equal(jumps(o), 1);
 });
+for (const [name, to] of [['a step closer', { scale: .37 }], ['a step back', { scale: .28 }], ['two steps back', { scale: .24 }], ['a slouch', { down: .12 }], ['a wide stance', { down: .2 }], ['a side step', { x: .5 }]]) test('jumps still work after ' + name, () => {
+  const p = player(), a = { scale: .32, down: 0, x: 0 }, b = { ...a, ...to }, go = f => Object.fromEntries(Object.keys(a).map(k => [k, a[k] + (b[k] - a[k]) * f * f * (3 - 2 * f)]));
+  assert.ok(jumps(p.run(k => go(k), 700)) <= (to.scale > .32 ? 1 : 0), 'walking is not jumping'); p.run(() => go(1), 1200);
+  for (let i = 0; i < 5; i++) assert.equal(jumps(p.run(k => { const u = k * 1.5 - .4; return { ...go(1), up: u > 0 && u < .34 ? 1.66 * u - 4.9 * u * u : 0 }; }, 1500)), 1, 'jump ' + (i + 1));
+  const o = last(p.run(() => go(1), 3000)); assert.ok(o.tuck < .65 && (to.x || Math.abs(o.steer) < .3), `neutral again: tuck ${o.tuck.toFixed(2)} steer ${o.steer.toFixed(2)}`);
+});
+test('three seconds in a tuck, then standing up: no jump, and the tuck holds', () => {
+  const p = player(), o = p.run(k => ({ down: Math.min(1, k * 12) * .38 }), 6000); assert.ok(last(o).tuck > .8); assert.equal(jumps(o), 0); assert.equal(jumps(p.run(k => ({ down: .38 * Math.max(0, 1 - k * 4) }), 1200)), 0);
+});
+test('standing up from a half crouch is not a jump', () => { const p = player(); p.run(k => ({ down: Math.min(1, k * 5) * .16 }), 2000); assert.equal(jumps(p.run(k => ({ down: .16 * Math.max(0, 1 - k * 3) }), 1200)), 0); });
 test('looking up is not a jump', () => { assert.equal(jumps(player().run(k => ({ nod: ease(k, .08) }), 800)), 0); });
 test('lost player is reported', () => {
   const p = player(); p.run(() => ({}), 100); const t = p.m.t;

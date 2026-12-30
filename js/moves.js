@@ -23,7 +23,7 @@ export class Moves {
   constructor(tune) { this.tune = { ...DEFAULT_TUNE, ...tune }; this.sense = 1; this.reset(); }
 
   reset() {
-    this.base = null; this.hold = []; this.f = {}; this.t = 0; this.prev = null; this.past = []; this.quick = [];
+    this.base = null; this.hold = []; this.f = {}; this.t = 0; this.quick = []; this.stood = []; this.calm = []; this.still = null; this.hop = 0;
     this.armed = true; this.jumpAt = -1e9; this.seenAt = -1e9; this.raw = null; this.out = { ...REST };
   }
 
@@ -32,7 +32,7 @@ export class Moves {
     if (!lm || lm.length < 25) return null;
     const p = i => ({ x: (1 - lm[i][0]) * aspect, y: lm[i][1], v: lm[i][2] ?? 1 });
     const a = p(LM.shL), b = p(LM.shR);
-    if (a.v < .5 || b.v < .5) return null;
+    if (a.v < .35 || b.v < .35) return null;
     const s = (k, v) => (this.f[k] ||= new Euro()).at(v, dt);
     const hl = p(LM.hipL), hr = p(LM.hipR), hips = hl.v > .5 && hr.v > .5 && hl.y < 1.02 && hr.y < 1.02;
     if (!hips) { delete this.f.hx; delete this.f.hy; }
@@ -60,15 +60,46 @@ export class Moves {
     if (p >= 1) {
       const hp = h.filter(q => q.hips), hips = hp.length > h.length * .7, ha = k => hp.reduce((s, q) => s + q[k], 0) / hp.length;
       this.base = { x: mx, y: my, w, ny: avg('ny'), tilt: avg('tilt'), hips, lean: hips ? mx - ha('hx') : 0, hy: hips ? ha('hy') : 0 };
-      this.prev = null; this.armed = true;
+      this.armed = true; this.quick = []; this.calm = []; this.still = [t, avg('ny'), my]; this.stood = h.map(q => [q.t, q.ny, q.y]);
     }
     return { seen: true, p, hips: b.hips, near: b.w > .42, far: b.w < .07 };
+  }
+
+  /* A jump is head and shoulders shooting up together, above the height where the player last stood still. It does not use the calibration: people step closer, step back and slouch while playing.
+     Looking up lifts only the head, raising the arms only the shoulders, and standing up from a crouch ends at
+     the normal height. */
+  leap(lm, t, w) {
+    const y = lm[LM.nose][1], sy = (lm[LM.shL][1] + lm[LM.shR][1]) / 2, q = this.quick, m = this.stood; q.push([t, y, sy]); while (q.length > 4) q.shift();
+    if (!m.length || t - m[m.length - 1][0] > 60) m.push([t, y, sy]); while (t - m[0][0] > 4000) m.shift();
+    const level = i => { const a = m.map(p => p[i]).sort((a, b) => a - b); return a[Math.floor(a.length * .25)]; }, B = this.base, still = this.still && t - this.still[0] < 2500; let hy = still ? this.still[1] : level(1), hs = still ? this.still[2] : level(2);
+    /* after a long, deep crouch the last seconds say nothing about standing */
+    if (hy - B.ny > .62 * w) { hy = B.ny; hs = B.y; }
+    this.hop = Math.min((hy - y) / w, (hs - sy) / w * 1.2);
+    /* the best speed of the last moment, each over 45 ms or more, so one shaky picture does not count */
+    let vn = -9, vs = -9; for (let e = q.length - 1; e > 0 && (e > q.length - 3 && t - q[e][0] < 130); e--) for (let i = e - 1; i >= 0; i--) { const s = (q[e][0] - q[i][0]) / 1000; if (s < .045) continue; if (s < .4) { const a = (q[i][1] - q[e][1]) / w / s, b = (q[i][2] - q[e][2]) / w / s; if (Math.min(a, b * 1.25) > Math.min(vn, vs * 1.25)) { vn = a; vs = b; } } break; }
+    if (q.length > 1 && y > q[q.length - 2][1]) { this.armed = true; return false; }
+    /* from a half crouch only a real take-off counts; standing up is slower */
+    if (hy - B.ny > .28 * w && vn < 2.6) return false;
+    const lift = this.tune.jump * .4; if (!this.armed || t - this.jumpAt < 420 || this.hop < lift) return false;
+    if (vn > 1.25 && vs > 1 && vn < 16 || this.hop > this.tune.jump * 1.3 && vn > .7 && vs > .5) { this.armed = false; this.jumpAt = t; return true; }
+    return false;
+  }
+
+  /* Keep the neutral position up to date while the player stands quietly */
+  settle(b, t, dt, o) {
+    const B = this.base, c = this.calm; c.push([t, b.ny, b.w, b.x, b.y]); while (t - c[0][0] > 700) c.shift(); 
+    const span = i => Math.max(...c.map(p => p[i])) - Math.min(...c.map(p => p[i])), quiet = t - c[0][0] > 550 && span(1) < .09 * B.w && span(3) < .14 * B.w, size = b.w / B.w; if (!quiet) return;
+    const mid = i => c.map(p => p[i]).sort((a, b) => a - b)[c.length >> 1]; this.still = [t, mid(1), mid(4)]; if (o.up || o.brake > .1) return;
+    /* a new body size means a step to or from the camera: learn the new place at once. Nobody can stay in the air
+       either. A small dip is a slouch and fades slowly; a real crouch has to last */
+    const moved = Math.abs(size - 1) > .055, tau = moved || o.rise > .07 ? .45 : o.rise < -.62 ? 150 : o.rise < -.12 ? 7 : 3, k = 1 - Math.exp(-dt / tau), kx = moved ? k : Math.abs(o.steer) < .3 ? 1 - Math.exp(-dt / 9) : 0;
+    B.y += (b.y - B.y) * k; B.ny += (b.ny - B.ny) * k; B.w += (b.w - B.w) * Math.max(kx, k * .3); B.x += (b.x - B.x) * kx; if (o.hips) { B.hy += (b.hy - B.hy) * k; B.lean += (b.x - b.hx - B.lean) * kx; }
   }
 
   update(lm, t, aspect) {
     const dt = clamp((t - this.t) / 1000, .001, 1); this.t = t;
     const b = this.body(lm, dt, aspect), B = this.base;
-    if (!b || !B) { this.prev = null; return this.out = { ...REST, lost: t - this.seenAt }; }
+    if (!b || !B) { return this.out = { ...REST, lost: t - this.seenAt }; }
     this.seenAt = t;
     const w = B.w, shift = (b.x - B.x) / w, rise = (B.ny - b.ny) / w;
     /* the head is the steadiest point (shoulders wander when the legs are out of the picture), so a crouch needs both */
@@ -90,34 +121,12 @@ export class Moves {
 
     const tuck = brake > .3 || up ? 0 : clamp((drop - .16) / Math.max(.15, this.tune.tuck - .16), 0, 1);
 
-    /* jump: the head goes above its normal height quickly, and the shoulders went up with it in the last moment.
-       Raising the arms lifts only the shoulders; looking up lifts only the head. */
-    let jump = false;
-    const past = this.past; past.push([t, b.y]); while (t - past[0][0] > 450) past.shift();
-    const other = (Math.max(...past.map(q => q[1])) - b.y) / w;
-    const v = this.prev ? (rise - this.prev.rise) / dt : 0;
-    this.vel = (this.vel || 0) * .4 + v * .6;
-    if (rise < this.tune.jump * .5) this.armed = true;
-    if (this.armed && rise > this.tune.jump && other > this.tune.jump * .65 && this.vel > .6 && t - this.jumpAt > 450) {
-      jump = true; this.armed = false; this.jumpAt = t;
-    }
-    /* faster check on the unsmoothed points: just off the normal height, but head and shoulders both shooting up */
-    const y = lm[LM.nose][1], sy = (lm[LM.shL][1] + lm[LM.shR][1]) / 2, q = this.quick; q.push([t, y, sy]); while (q.length > 3) q.shift();
-    if (!jump && this.armed && q.length > 2 && t - this.jumpAt > 450) {
-      const s = (t - q[0][0]) / 1000, vn = (q[0][1] - y) / w / s, vs = (q[0][2] - sy) / w / s, low = (Math.max(...past.map(p => p[1])) - sy) / w;
-      if ((B.ny - y) / w > this.tune.jump * .4 && vn > 1.7 && vs > 1.5 && vn < 14 && low > this.tune.jump * .4) { jump = true; this.armed = false; this.jumpAt = t; }
-    }
-    this.prev = { rise };
+    const jump = this.leap(lm, t, b.w);
 
-    /* follow slow drifting (shuffling a little on the spot) without eating real moves */
-    if (Math.abs(steer) < .3 && tuck < .1 && !up && brake < .1 && Math.abs(rise) < .12) {
-      const k = 1 - Math.exp(-dt / 9);
-      B.x += (b.x - B.x) * k; B.y += (b.y - B.y) * k; B.w += (b.w - B.w) * k; B.ny += (b.ny - B.ny) * k;
-      if (hips) { B.hy += (b.hy - B.hy) * k; B.lean += (b.x - b.hx - B.lean) * k; }
-    }
+    this.settle(b, t, dt, { steer, up, brake, rise, hips });
     const ang = (p, q) => Math.atan2(q.x - p.x, q.y - p.y);
     const arm = a => a.w.v > .4 && a.e.v > .4 ? [ang(a.s, a.e), ang(a.e, a.w)] : null;
-    this.raw = { steer: s, drop, rise, other, brake, up };
+    this.raw = { steer: s, drop, rise: this.hop, brake, up };
     return this.out = { steer, tuck, brake, up, jump, arms: { L: arm(b.L), R: arm(b.R) }, lost: 0 };
   }
 }

@@ -16,7 +16,7 @@ const world = new World($('gl')), cam = new Tracker(), moves = new Moves(store.t
 /* a check made with the older, sharper steering still counts, but softer */
 if (store.tune && !store.tune.v) { store.tune.steer = clamp(store.tune.steer * .8, .7, 2); store.tune.v = 2; moves.tune = store.tune; save(); }
 const SENSE = [['Soft', .75], ['Normal', 1], ['Sharp', 1.35]]; moves.sense = SENSE[store.set.steer]?.[1] ?? 1;
-let state = 'menu', G = null, inp = { steer: 0, tuck: 0, brake: 0, up: false, arms: null, lost: 0 }, jumpQ = -9, time = 0, upFor = 0;
+let state = 'menu', G = null, inp = { steer: 0, tuck: 0, brake: 0, up: false, arms: null, lost: 0 }, jumpQ = -9, sawJump = -9, time = 0, upFor = 0;
 if (store.set.gfx) { world.ratio = Math.min(world.ratio, store.set.gfx[0]); world.sun.castShadow = store.set.gfx[1]; world.size(); }
 const useCam = () => store.set.input === 'camera';
 const rider = o => ({ s: 0, x: 0, h: 0, vh: 0, v: 0, head: 0, lean: 0, tuck: 0, brake: 0, up: false, arms: null, fall: 0, safe: 0, shake: 0, off: false, shield: 0, magnet: 0, boost: 0, spin: 0, flip: 0, drop: 0, ...o });
@@ -37,7 +37,7 @@ function readKeys(dt) {
 cam.onpose = (lm, t, A) => {
   if (state === 'setup') return void setupPose(lm, t, A);
   if (state === 'menu' || !moves.base) return;
-  const o = moves.update(lm, t, A); if (o.jump) jumpQ = time;
+  const o = moves.update(lm, t, A); if (o.jump) { jumpQ = time; sawJump = time; }
   inp = { ...inp, ...o };
 };
 
@@ -282,7 +282,7 @@ function drawCam() {
   cx.save(); cx.translate(W, 0); cx.scale(-1, 1); cx.drawImage(v, 0, 0, W, H); cx.restore();
   const l = cam.lm; if (!l) return; cx.lineCap = 'round'; cx.lineWidth = 9; cx.strokeStyle = state === 'setup' && !moves.base ? '#fff6e6' : '#ffb800'; cx.beginPath();
   for (const [a, b] of BONES) if (l[a][2] > .5 && l[b][2] > .5) { cx.moveTo((1 - l[a][0]) * W, l[a][1] * H); cx.lineTo((1 - l[b][0]) * W, l[b][1] * H); } cx.stroke();
-  if (state === 'play') { const t = inp.brake > .4 ? 'Slow' : inp.tuck > .4 ? 'Fast' : inp.steer < -.25 ? 'Left' : inp.steer > .25 ? 'Right' : ''; if (t) { cx.font = '800 84px "Barlow Condensed",sans-serif'; cx.textAlign = 'center'; cx.lineWidth = 12; cx.strokeStyle = '#16244f'; cx.strokeText(t, W / 2, H - 28); cx.fillStyle = '#ffb800'; cx.fillText(t, W / 2, H - 28); } }
+  if (state === 'play') { const t = time - sawJump < .7 ? 'Jump!' : inp.brake > .4 ? 'Slow' : inp.tuck > .4 ? 'Fast' : inp.steer < -.25 ? 'Left' : inp.steer > .25 ? 'Right' : ''; if (t) { cx.font = '800 84px "Barlow Condensed",sans-serif'; cx.textAlign = 'center'; cx.lineWidth = 12; cx.strokeStyle = '#16244f'; cx.strokeText(t, W / 2, H - 28); cx.fillStyle = '#ffb800'; cx.fillText(t, W / 2, H - 28); } }
 }
 
 /* ===================== loop ===================== */
